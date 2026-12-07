@@ -9,6 +9,7 @@ import app.liftlog.data.repository.WorkoutRepository
 import app.liftlog.domain.Formatters
 import app.liftlog.domain.InputValidator
 import app.liftlog.domain.Parsed
+import app.liftlog.domain.PreviousSet
 import app.liftlog.domain.WorkoutNamer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,7 +43,11 @@ data class SetRowState(
     val repsError: String?,
     val isDone: Boolean,
     val canTick: Boolean,
-)
+    /** Same-numbered set from last time, or null ("–") (SPEC 3.6). */
+    val previous: PreviousSet?,
+) {
+    val previousText: String? get() = previous?.let { Formatters.set(it.weightKg, it.reps) }
+}
 
 data class ExerciseBlock(
     val workoutExerciseId: Long,
@@ -84,10 +89,15 @@ class WorkoutViewModel @Inject constructor(
     private val drafts = MutableStateFlow<Map<Long, Draft>>(emptyMap())
     private val pendingWrites = mutableMapOf<Long, Job>()
     private val active = workouts.observeActiveWorkout()
+    private val previous = active
+        .map { detail -> detail?.exercises?.map { it.exercise.id }?.toSet().orEmpty() }
+        .distinctUntilChanged()
+        .flatMapLatest { workouts.observePreviousSets(it) }
 
     val state: StateFlow<WorkoutUiState> =
-        combine(active, dialog, drafts) { detail, dialog, drafts -> detail.toUiState(dialog, drafts) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkoutUiState())
+        combine(active, dialog, drafts, previous) { detail, dialog, drafts, previous ->
+            detail.toUiState(dialog, drafts, previous)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkoutUiState())
 
     /** Elapsed time since the start, updated every second (SPEC 3.1). */
     val elapsed: StateFlow<String> = active
@@ -107,7 +117,11 @@ class WorkoutViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
-    private fun WorkoutDetail?.toUiState(dialog: WorkoutDialog?, drafts: Map<Long, Draft>): WorkoutUiState {
+    private fun WorkoutDetail?.toUiState(
+        dialog: WorkoutDialog?,
+        drafts: Map<Long, Draft>,
+        previous: Map<Long, List<PreviousSet>>,
+    ): WorkoutUiState {
         if (this == null) return WorkoutUiState(loaded = true)
         return WorkoutUiState(
             loaded = true,
@@ -119,14 +133,16 @@ class WorkoutViewModel @Inject constructor(
                     workoutExerciseId = entry.workoutExercise.id,
                     exerciseId = entry.exercise.id,
                     name = entry.exercise.name,
-                    sets = entry.sets.mapIndexed { index, set -> set.toRowState(index + 1, drafts[set.id]) },
+                    sets = entry.sets.mapIndexed { index, set ->
+                        set.toRowState(index + 1, drafts[set.id], previous[entry.exercise.id]?.getOrNull(index))
+                    },
                 )
             },
             dialog = dialog,
         )
     }
 
-    private fun WorkoutSet.toRowState(number: Int, draft: Draft?): SetRowState {
+    private fun WorkoutSet.toRowState(number: Int, draft: Draft?, previous: PreviousSet?): SetRowState {
         val weightText = draft?.weight ?: weightKg?.let(Formatters::weight).orEmpty()
         val repsText = draft?.reps ?: reps?.toString().orEmpty()
         val weight = InputValidator.parseWeight(weightText)
@@ -141,6 +157,7 @@ class WorkoutViewModel @Inject constructor(
             repsError = (reps as? Parsed.Error)?.message,
             isDone = isDone && canTick,
             canTick = canTick,
+            previous = previous,
         )
     }
 
@@ -273,6 +290,14 @@ class WorkoutViewModel @Inject constructor(
     private fun cancelPendingWrites() {
         pendingWrites.values.forEach { it.cancel() }
         pendingWrites.clear()
+    }
+
+    /** Copies last time's weight and reps into the set (SPEC 3.6). */
+    fun onPreviousClick(setId: Long) {
+        val previous = row(setId)?.previous ?: return
+        drafts.update { it + (setId to Draft(Formatters.weight(previous.weightKg), previous.reps.toString())) }
+        pendingWrites.remove(setId)?.cancel()
+        viewModelScope.launch { write(setId) }
     }
 
     fun onDoneChange(setId: Long, done: Boolean) {

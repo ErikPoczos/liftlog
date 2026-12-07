@@ -21,7 +21,7 @@ flowchart TD
     UI["Compose UI<br/>screens + components"]
     VM["ViewModels<br/>StateFlow of UiState"]
     REPO["Repositories<br/>ExerciseRepository, WorkoutRepository"]
-    DOM["domain (pure Kotlin)<br/>WorkoutNamer, PrCalculator, InputValidator"]
+    DOM["domain (pure Kotlin)<br/>WorkoutNamer, PrCalculator, PreviousValues, InputValidator"]
     DAO["Room DAOs + AppDatabase"]
     DB[("SQLite liftlog.db")]
 
@@ -42,7 +42,7 @@ One Gradle module `app`, namespace and applicationId `app.liftlog`.
 | `app.liftlog` | `LiftLogApplication` (`@HiltAndroidApp`), `MainActivity` (`@AndroidEntryPoint`, portrait) |
 | `app.liftlog.data.db` | `AppDatabase`, entities, DAOs, `Converters` (Instant ↔ Long), read models, seed callback |
 | `app.liftlog.data.repository` | `ExerciseRepository`, `WorkoutRepository` |
-| `app.liftlog.domain` | `WorkoutNamer`, `PrCalculator`, `InputValidator`, `Formatters` (date, duration, weight) |
+| `app.liftlog.domain` | `WorkoutNamer`, `PrCalculator`, `PreviousValues`, `InputValidator`, `Formatters` (date, time, duration, weight, set) |
 | `app.liftlog.ui` | `LiftLogApp` (scaffold, bottom bar, `NavHost`) |
 | `app.liftlog.ui.navigation` | `@Serializable` routes |
 | `app.liftlog.ui.theme` | `LiftLogTheme` (Material 3, follows system light/dark) |
@@ -136,6 +136,9 @@ Input `endTime: Instant?`, `zone: ZoneId` → `String?` (null if no end time). L
 - **Rule:** one pass with a running maximum. The first set only initialises the maximum and is not a PR. Every later set is a PR if `weightKg > runningMax` (strict, so ties aren't PRs); then the maximum is updated.
 - **Output:** the set of PR set IDs. Because each set is compared only with earlier ones, the same result gives "PR at the time it was logged" in history (SPEC 4.2). Nothing is stored, so deletes are reflected automatically (SPEC 4.3).
 
+### `PreviousValues` (SPEC 3.6)
+Input: done sets of finished workouts for the exercises in the active workout, newest workout first. Output per exercise: the sets of the most recent workout that contained it (its first entry if it was there twice), in set order. Set row N shows item N as `80 kg × 8`, or "–" if there is none; tapping copies weight and reps into the row.
+
 ### `InputValidator` (SPEC 2.2, 3.3)
 - Exercise name: trim; error `Required` if blank, `Duplicate` if another exercise has the same name ignoring case.
 - Weight text: decimal (`.` or `,`), 0 ≤ value ≤ 999.99, ≤ 2 decimals, else error.
@@ -165,7 +168,7 @@ Input `endTime: Instant?`, `zone: ZoneId` → `String?` (null if no end time). L
 | `observeActiveWorkout` | → `WorkoutDetail?` | Flow | 3.1, 3.4 |
 | `observeWorkout` | id → `WorkoutDetail?` | Flow | 4.2 |
 | `observeFinishedWorkouts` | → `List<WorkoutListItem>` newest first | Flow | 4.1 |
-| `observePreviousSets` | exerciseId, beforeWorkoutId → list of (weightKg, reps) by position, from the most recent finished workout containing the exercise | Flow | 3.6 |
+| `observePreviousSets` | exerciseIds → map exerciseId → list of (weightKg, reps) by set position, from the most recent finished workout containing the exercise (its first entry if it was there twice); built by `PreviousValues` from done sets of finished workouts | Flow | 3.6 |
 | `observePrSets` | exerciseIds → `List<PrSetRow>` in PR order | Flow | 4.2, 5.1 |
 | `startWorkout` | now → `Started(id)` / `AlreadyActive` | suspend | 3.1 |
 | `discardWorkout` / `deleteWorkout` | id | suspend | 3.1, 4.3 |
@@ -277,7 +280,7 @@ sequenceDiagram
 | 3.3 | `workout_set` | `InputValidator` | `addSet`, `updateSet`, `setDone`, `deleteSet` | Workout (`SetRow`) |
 | 3.4 | Room as source of truth | – | all writes, `observeActiveWorkout` | Workout (debounce + flush) |
 | 3.5 | `customName`, `endTime` | `WorkoutNamer` | `finishWorkout`, `renameWorkout` | Workout |
-| 3.6 | finished workouts | – | `observePreviousSets` | Workout (Previous column) |
+| 3.6 | finished workouts | `PreviousValues` | `observePreviousSets` | Workout (Previous column) |
 | 4.1 | `workout` finished | `WorkoutNamer`, `Formatters` | `observeFinishedWorkouts` | History |
 | 4.2 | `WorkoutDetail` | `PrCalculator`, `WorkoutNamer` | `observeWorkout`, `observePrSets`, `renameWorkout` | Workout detail |
 | 4.3 | CASCADE | – | `deleteWorkout` | Workout detail |

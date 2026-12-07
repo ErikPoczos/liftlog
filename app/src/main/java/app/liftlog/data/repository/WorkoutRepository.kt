@@ -9,6 +9,9 @@ import app.liftlog.data.db.WorkoutDetail
 import app.liftlog.data.db.WorkoutExercise
 import app.liftlog.data.db.WorkoutListItem
 import app.liftlog.data.db.WorkoutSet
+import app.liftlog.domain.PastSet
+import app.liftlog.domain.PreviousSet
+import app.liftlog.domain.PreviousValues
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -50,8 +53,18 @@ class WorkoutRepository @Inject constructor(
     fun observePrSets(exerciseIds: Collection<Long>): Flow<List<PrSetRow>> =
         if (exerciseIds.isEmpty()) flowOf(emptyList()) else workoutDao.observePrSets(exerciseIds.distinct())
 
-    fun observeFinishedSets(exerciseIds: Collection<Long>): Flow<List<HistorySetRow>> =
-        if (exerciseIds.isEmpty()) flowOf(emptyList()) else workoutDao.observeFinishedSets(exerciseIds.distinct())
+    /** Last time's sets per exercise, from the most recent finished workout containing it (SPEC 3.6). */
+    fun observePreviousSets(exerciseIds: Collection<Long>): Flow<Map<Long, List<PreviousSet>>> =
+        if (exerciseIds.isEmpty()) {
+            flowOf(emptyMap())
+        } else {
+            workoutDao.observeFinishedSets(exerciseIds.distinct()).map { rows ->
+                PreviousValues.byExercise(rows.map { it.toPastSet() })
+            }
+        }
+
+    private fun HistorySetRow.toPastSet() =
+        PastSet(exerciseId, workoutId, exercisePosition, setPosition, weightKg, reps)
 
     suspend fun startWorkout(): StartResult = db.withTransaction {
         if (workoutDao.getActive() != null) {

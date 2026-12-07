@@ -187,12 +187,12 @@ private fun ExerciseCard(block: ExerciseBlock, viewModel: WorkoutViewModel) {
                             repsError = set.repsError,
                             isDone = set.isDone,
                             canTick = set.canTick,
-                            previous = null,
+                            previous = set.previousText,
                             isPr = false,
                             onWeightChange = { viewModel.onWeightChange(set.setId, it) },
                             onRepsChange = { viewModel.onRepsChange(set.setId, it) },
                             onDoneChange = { viewModel.onDoneChange(set.setId, it) },
-                            onPreviousClick = null,
+                            onPreviousClick = { viewModel.onPreviousClick(set.setId) },
                             onDelete = { viewModel.onDeleteSet(set.setId) },
                         )
                     }
