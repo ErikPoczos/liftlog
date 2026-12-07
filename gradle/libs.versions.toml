@@ -14,6 +14,8 @@ serialization = "1.9.0"
 coroutines = "1.10.2"
 junit = "4.13.2"
 robolectric = "4.16"
+# Android jar Robolectric 4.16 uses for SDK 35 (see app/src/test/resources/robolectric.properties).
+robolectricAndroidAll = "15-robolectric-13954326-i7"
 androidxTestCore = "1.7.0"
 
 [libraries]
@@ -38,6 +40,7 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+robolectric-android-all = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricAndroidAll" }
 androidx-test-core = { group = "androidx.test", name = "core-ktx", version.ref = "androidxTestCore" }
 
 [plugins]

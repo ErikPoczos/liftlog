@@ -57,6 +57,22 @@ room {
     schemaDirectory("$projectDir/schemas")
 }
 
+// Robolectric would download its Android jar from Maven Central while the tests run, which
+// fails now and then on CI. Gradle downloads it instead (cached, with retries) and Robolectric
+// runs offline from that directory.
+val robolectricAndroidAll: Configuration by configurations.creating
+// Outside the project because Robolectric breaks on paths with spaces (this repo has one locally).
+val robolectricJarsDir = gradle.gradleUserHomeDir.resolve("robolectric-jars")
+val copyRobolectricJars by tasks.registering(Copy::class) {
+    from(robolectricAndroidAll)
+    into(robolectricJarsDir)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(copyRobolectricJars)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricJarsDir.absolutePath)
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -84,4 +100,5 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
+    robolectricAndroidAll(libs.robolectric.android.all)
 }
