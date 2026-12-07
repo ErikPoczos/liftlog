@@ -76,6 +76,11 @@ class WorkoutRepository @Inject constructor(
         id
     }
 
+    /** Used by the exercise picker; does nothing when no workout is active. */
+    suspend fun addExerciseToActiveWorkout(exerciseId: Long): Long? = db.withTransaction {
+        workoutDao.getActive()?.let { addExercise(it.id, exerciseId) }
+    }
+
     suspend fun removeWorkoutExercise(workoutExerciseId: Long) = db.withTransaction {
         val entry = exerciseDao.getById(workoutExerciseId) ?: return@withTransaction
         exerciseDao.deleteById(workoutExerciseId)

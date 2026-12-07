@@ -25,12 +25,16 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import app.liftlog.ui.exercises.ExerciseFormScreen
+import app.liftlog.ui.exercises.ExercisePickerScreen
 import app.liftlog.ui.exercises.ExercisesScreen
 import app.liftlog.ui.navigation.ExerciseForm
+import app.liftlog.ui.navigation.ExercisePicker
 import app.liftlog.ui.navigation.ExercisesTab
 import app.liftlog.ui.navigation.HistoryTab
 import app.liftlog.ui.navigation.WorkoutTab
+import app.liftlog.ui.workout.WorkoutScreen
 import kotlin.reflect.KClass
 
 private data class Tab(val route: Any, val routeClass: KClass<*>, val label: String, val icon: ImageVector)
@@ -78,7 +82,15 @@ fun LiftLogApp() {
             startDestination = WorkoutTab,
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
         ) {
-            composable<WorkoutTab> { Placeholder("Workout") }
+            composable<WorkoutTab> {
+                WorkoutScreen(onAddExercise = { navController.navigate(ExercisePicker) })
+            }
+            composable<ExercisePicker> {
+                ExercisePickerScreen(
+                    onBack = { navController.popBackStack() },
+                    onNewExercise = { navController.navigate(ExerciseForm(addToWorkout = true)) },
+                )
+            }
             composable<HistoryTab> { Placeholder("History") }
             composable<ExercisesTab> {
                 ExercisesScreen(
@@ -86,10 +98,18 @@ fun LiftLogApp() {
                     onEdit = { id -> navController.navigate(ExerciseForm(exerciseId = id)) },
                 )
             }
-            composable<ExerciseForm> {
+            composable<ExerciseForm> { entry ->
+                val route = entry.toRoute<ExerciseForm>()
                 ExerciseFormScreen(
                     onBack = { navController.popBackStack() },
-                    onSaved = { navController.popBackStack() },
+                    onSaved = {
+                        // From the picker, the new exercise is already in the workout: go back to it.
+                        if (route.addToWorkout) {
+                            navController.popBackStack<WorkoutTab>(inclusive = false)
+                        } else {
+                            navController.popBackStack()
+                        }
+                    },
                 )
             }
         }

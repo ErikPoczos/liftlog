@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import app.liftlog.data.repository.ExerciseRepository
 import app.liftlog.data.repository.ExerciseSaveResult
+import app.liftlog.data.repository.WorkoutRepository
 import app.liftlog.ui.navigation.ExerciseForm
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,11 +29,12 @@ data class ExerciseFormUiState(
     val savedId: Long? = null,
 )
 
-/** Create or rename an exercise (SPEC 2.2, 2.3). */
+/** Create or rename an exercise (SPEC 2.2, 2.3); optionally add a new one to the active workout (SPEC 3.2). */
 @HiltViewModel
 class ExerciseFormViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val exercises: ExerciseRepository,
+    private val workouts: WorkoutRepository,
 ) : ViewModel() {
     private val route = savedStateHandle.toRoute<ExerciseForm>()
 
@@ -56,6 +58,9 @@ class ExerciseFormViewModel @Inject constructor(
         viewModelScope.launch {
             val name = _state.value.name
             val result = route.exerciseId?.let { exercises.renameExercise(it, name) } ?: exercises.createExercise(name)
+            if (result is ExerciseSaveResult.Saved && route.addToWorkout) {
+                workouts.addExerciseToActiveWorkout(result.id)
+            }
             _state.update {
                 when (result) {
                     is ExerciseSaveResult.Saved -> it.copy(savedId = result.id)

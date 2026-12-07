@@ -43,6 +43,7 @@ class ExerciseViewModelsTest {
     private fun form(exerciseId: Long? = null) = ExerciseFormViewModel(
         SavedStateHandle(if (exerciseId == null) emptyMap() else mapOf("exerciseId" to exerciseId)),
         exercises,
+        workouts,
     )
 
     private fun names() = runBlocking { exercises.observeExercisesWithBest().first().map { it.name } }

@@ -171,6 +171,7 @@ Input `endTime: Instant?`, `zone: ZoneId` → `String?` (null if no end time). L
 | `discardWorkout` / `deleteWorkout` | id | suspend | 3.1, 4.3 |
 | `renameWorkout` | id, name (blank → NULL) | suspend | 3.5, 4.2 |
 | `addExercise` | workoutId, exerciseId (appended, with one empty set) | suspend | 3.2 |
+| `addExerciseToActiveWorkout` | exerciseId (same as `addExercise` for the active workout; no-op if none) | suspend | 3.2 |
 | `removeWorkoutExercise` | workoutExerciseId (closes position gap) | suspend | 3.2 |
 | `addSet` / `deleteSet` | workoutExerciseId / setId (renumbers) | suspend | 3.3 |
 | `updateSet` | setId, weightKg?, reps? (clearing either unticks the set) | suspend | 3.3 |
@@ -187,10 +188,10 @@ Navigation Compose with type-safe `@Serializable` routes, start destination `Wor
 | `HistoryTab` | – | Finished workouts list | 4.1 |
 | `ExercisesTab` | – | Exercise list with best weight | 2.1, 2.4, 5.2 |
 | `WorkoutDetail` | `workoutId` | Past workout, rename, delete | 4.2, 4.3 |
-| `ExerciseForm` | `exerciseId?` | Create / rename exercise | 2.2, 2.3 |
+| `ExerciseForm` | `exerciseId?`, `addToWorkout` | Create / rename exercise | 2.2, 2.3 |
 | `ExercisePicker` | – | Exercise list in pick mode, "New exercise" | 3.2 |
 
-The picker returns the chosen exercise ID through `previousBackStackEntry.savedStateHandle` (key `picked_exercise_id`).
+The picker adds the chosen exercise straight to the active workout (`WorkoutRepository.addExerciseToActiveWorkout`) and closes; the Workout tab picks the change up from Room. "New exercise" opens `ExerciseForm(addToWorkout = true)`, which saves the exercise, adds it the same way and pops back to `WorkoutTab`.
 
 ```mermaid
 flowchart LR
