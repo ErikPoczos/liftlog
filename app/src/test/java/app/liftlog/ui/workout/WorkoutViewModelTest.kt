@@ -6,6 +6,7 @@ import app.liftlog.data.db.AppDatabase
 import app.liftlog.data.repository.ExerciseRepository
 import app.liftlog.data.repository.WorkoutRepository
 import app.liftlog.data.testDatabase
+import app.liftlog.domain.IN_PROGRESS_NAME
 import app.liftlog.ui.MainDispatcherRule
 import app.liftlog.ui.exercises.ExerciseFormViewModel
 import app.liftlog.ui.exercises.ExercisePickerViewModel

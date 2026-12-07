@@ -120,6 +120,8 @@ class WorkoutRepository @Inject constructor(
 
     suspend fun countUntickedSets(workoutId: Long): Int = setDao.count(workoutId, done = false)
 
+    suspend fun countDoneSets(workoutId: Long): Int = setDao.count(workoutId, done = true)
+
     /** Removes unticked sets and exercises left empty, then stores the end time (SPEC 3.5). */
     suspend fun finishWorkout(workoutId: Long): FinishResult = db.withTransaction {
         if (setDao.count(workoutId, done = true) == 0) {

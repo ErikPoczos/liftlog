@@ -4,10 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.liftlog.data.db.WorkoutDetail
 import app.liftlog.data.db.WorkoutSet
+import app.liftlog.data.repository.FinishResult
 import app.liftlog.data.repository.WorkoutRepository
 import app.liftlog.domain.Formatters
 import app.liftlog.domain.InputValidator
 import app.liftlog.domain.Parsed
+import app.liftlog.domain.WorkoutNamer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -27,8 +29,6 @@ import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Duration
 import javax.inject.Inject
-
-const val IN_PROGRESS_NAME = "Workout in progress"
 
 /** Valid set values are written this long after the last keystroke (SPEC 3.4, DESIGN.md §7). */
 const val SET_WRITE_DEBOUNCE_MS = 300L
@@ -54,12 +54,16 @@ data class ExerciseBlock(
 sealed interface WorkoutDialog {
     data object Discard : WorkoutDialog
     data class RemoveExercise(val workoutExerciseId: Long, val name: String) : WorkoutDialog
+    data class Finish(val untickedSets: Int) : WorkoutDialog
+    data object NoDoneSets : WorkoutDialog
+    data object Rename : WorkoutDialog
 }
 
 data class WorkoutUiState(
     val loaded: Boolean = false,
     val workoutId: Long? = null,
     val displayName: String = "",
+    val customName: String? = null,
     val exercises: List<ExerciseBlock> = emptyList(),
     val dialog: WorkoutDialog? = null,
 ) {
@@ -108,7 +112,8 @@ class WorkoutViewModel @Inject constructor(
         return WorkoutUiState(
             loaded = true,
             workoutId = workout.id,
-            displayName = workout.customName ?: IN_PROGRESS_NAME,
+            displayName = WorkoutNamer.displayName(workout.customName, workout.endTime, clock.zone),
+            customName = workout.customName,
             exercises = exercises.map { entry ->
                 ExerciseBlock(
                     workoutExerciseId = entry.workoutExercise.id,
@@ -175,6 +180,46 @@ class WorkoutViewModel @Inject constructor(
 
     fun onDismissDialog() {
         dialog.value = null
+    }
+
+    // --- Finish and rename (SPEC 3.5) ---------------------------------------------------------
+
+    fun onFinishClick() {
+        val id = state.value.workoutId ?: return
+        viewModelScope.launch {
+            flushAll()
+            val unticked = workouts.countUntickedSets(id)
+            when {
+                workouts.countDoneSets(id) == 0 -> dialog.value = WorkoutDialog.NoDoneSets
+                unticked > 0 -> dialog.value = WorkoutDialog.Finish(unticked)
+                else -> finish(id)
+            }
+        }
+    }
+
+    fun onConfirmFinish() {
+        val id = state.value.workoutId ?: return
+        dialog.value = null
+        viewModelScope.launch { finish(id) }
+    }
+
+    private suspend fun finish(id: Long) {
+        flushAll()
+        if (workouts.finishWorkout(id) == FinishResult.NoDoneSets) {
+            dialog.value = WorkoutDialog.NoDoneSets
+        } else {
+            drafts.value = emptyMap()
+        }
+    }
+
+    fun onRenameClick() {
+        dialog.value = WorkoutDialog.Rename
+    }
+
+    fun onRename(name: String) {
+        val id = state.value.workoutId ?: return
+        dialog.value = null
+        viewModelScope.launch { workouts.renameWorkout(id, name) }
     }
 
     // --- Sets (SPEC 3.3, 3.4) ----------------------------------------------------------------

@@ -1,5 +1,6 @@
 package app.liftlog.ui.workout
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,11 +32,15 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.liftlog.ui.components.ConfirmDialog
+import app.liftlog.domain.IN_PROGRESS_NAME
 import app.liftlog.ui.components.EmptyState
+import app.liftlog.ui.components.MessageDialog
+import app.liftlog.ui.components.RenameDialog
 import app.liftlog.ui.components.SetHeader
 import app.liftlog.ui.components.SetRow
 
@@ -75,9 +80,16 @@ private fun ActiveWorkout(state: WorkoutUiState, viewModel: WorkoutViewModel, on
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(state.displayName)
+                    Column(
+                        Modifier.clickable(onClickLabel = "Rename workout", onClick = viewModel::onRenameClick),
+                    ) {
+                        Text(state.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(elapsed, style = MaterialTheme.typography.bodyMedium)
+                    }
+                },
+                actions = {
+                    Button(onClick = viewModel::onFinishClick, modifier = Modifier.padding(end = 8.dp)) {
+                        Text("Finish")
                     }
                 },
             )
@@ -122,8 +134,30 @@ private fun ActiveWorkout(state: WorkoutUiState, viewModel: WorkoutViewModel, on
             onConfirm = { viewModel.onConfirmRemoveExercise(dialog.workoutExerciseId) },
             onDismiss = viewModel::onDismissDialog,
         )
+        is WorkoutDialog.Finish -> ConfirmDialog(
+            title = finishQuestion(dialog.untickedSets),
+            text = "Exercises left with no sets are removed too.",
+            confirmLabel = "Remove & finish",
+            onConfirm = viewModel::onConfirmFinish,
+            onDismiss = viewModel::onDismissDialog,
+        )
+        WorkoutDialog.NoDoneSets -> MessageDialog(
+            text = "Log at least one set or discard the workout",
+            onDismiss = viewModel::onDismissDialog,
+        )
+        WorkoutDialog.Rename -> RenameDialog(
+            currentCustomName = state.customName,
+            automaticName = IN_PROGRESS_NAME,
+            onSave = viewModel::onRename,
+            onDismiss = viewModel::onDismissDialog,
+        )
         null -> Unit
     }
+}
+
+fun finishQuestion(untickedSets: Int): String {
+    val sets = if (untickedSets == 1) "set" else "sets"
+    return "Remove $untickedSets unticked $sets and finish?"
 }
 
 @Composable
