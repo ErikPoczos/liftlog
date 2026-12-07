@@ -30,6 +30,9 @@ class ExerciseRepository @Inject constructor(private val db: AppDatabase) {
 
     suspend fun getExercise(id: Long): Exercise? = dao.getById(id)
 
+    /** Number of workouts (finished or active) that contain the exercise (SPEC 2.4). */
+    suspend fun countWorkoutsUsing(id: Long): Int = dao.countWorkoutsUsing(id)
+
     suspend fun createExercise(rawName: String): ExerciseSaveResult {
         val name = InputValidator.normalizeName(rawName) ?: return ExerciseSaveResult.Required
         return try {

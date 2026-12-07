@@ -1,6 +1,8 @@
 package app.liftlog.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -23,6 +25,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import app.liftlog.ui.exercises.ExerciseFormScreen
+import app.liftlog.ui.exercises.ExercisesScreen
+import app.liftlog.ui.navigation.ExerciseForm
 import app.liftlog.ui.navigation.ExercisesTab
 import app.liftlog.ui.navigation.HistoryTab
 import app.liftlog.ui.navigation.WorkoutTab
@@ -45,6 +50,8 @@ fun LiftLogApp() {
     val onTab = tabs.any { tab -> destination?.hasRoute(tab.routeClass) == true }
 
     Scaffold(
+        // Screens draw their own top bars; only the bottom bar's height is passed down.
+        contentWindowInsets = WindowInsets(0),
         bottomBar = {
             if (onTab || destination == null) {
                 NavigationBar {
@@ -69,11 +76,22 @@ fun LiftLogApp() {
         NavHost(
             navController = navController,
             startDestination = WorkoutTab,
-            modifier = Modifier.padding(padding),
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
         ) {
             composable<WorkoutTab> { Placeholder("Workout") }
             composable<HistoryTab> { Placeholder("History") }
-            composable<ExercisesTab> { Placeholder("Exercises") }
+            composable<ExercisesTab> {
+                ExercisesScreen(
+                    onCreate = { navController.navigate(ExerciseForm()) },
+                    onEdit = { id -> navController.navigate(ExerciseForm(exerciseId = id)) },
+                )
+            }
+            composable<ExerciseForm> {
+                ExerciseFormScreen(
+                    onBack = { navController.popBackStack() },
+                    onSaved = { navController.popBackStack() },
+                )
+            }
         }
     }
 }
