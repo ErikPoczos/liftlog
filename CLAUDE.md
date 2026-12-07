@@ -23,7 +23,6 @@ Run from the repository root. On Windows use `gradlew.bat` in cmd/PowerShell, or
 | One test class | `./gradlew testDebugUnitTest --tests "app.liftlog.domain.PrCalculatorTest"` |
 | Lint | `./gradlew lintDebug` |
 | **Full check (same as CI)** | `./gradlew assembleDebug testDebugUnitTest lintDebug` |
-| DAO / instrumented tests (emulator or phone connected) | `./gradlew connectedDebugAndroidTest` |
 | Install on emulator / phone | `./gradlew installDebug` |
 | Launch the app | `adb shell am start -n app.liftlog/.MainActivity` |
 | Kill the app (SPEC 3.4 test) | `adb shell am kill app.liftlog` |
@@ -36,7 +35,7 @@ Toolchain: JDK 17, minSdk 26, targetSdk 36, compileSdk 36. Versions of plugins a
 1. **One milestone per run.** Pick the next unfinished milestone from SPEC.md §5 (GitHub milestones M1–M9) and implement only its stories. Don't start the next milestone.
 2. **Scope comes from SPEC.md.** Implement exactly the acceptance criteria. Anything in SPEC §6 (out of scope) or not mentioned in §3 is not built. If behaviour must change, update SPEC.md (and DESIGN.md) first, then the code.
 3. **Follow DESIGN.md:** package layout, table and column names, repository operations, route names. If the design has to change, update DESIGN.md in the same commit.
-4. **Tests with the code:** pure logic in `domain` gets JVM unit tests; DAO behaviour gets in-memory Room tests.
+4. **Tests with the code:** pure logic in `domain` gets JVM unit tests; DAO and repository behaviour gets in-memory Room tests that run on the JVM with Robolectric (`app/src/test/java/app/liftlog/data`), so they are part of `testDebugUnitTest` and CI.
 5. **Definition of done for a milestone:**
    - the full check command passes locally,
    - every acceptance criterion of the milestone's stories is checked on the emulator or a phone,

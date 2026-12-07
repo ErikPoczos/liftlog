@@ -168,6 +168,7 @@ Acceptance criteria
 | Language and UI | Kotlin, Jetpack Compose, Material 3. Theme follows the system light/dark setting. |
 | Architecture | Single module, MVVM, Coroutines/Flow, repositories (see [DESIGN.md](DESIGN.md)). |
 | Persistence | Room (SQLite). No DataStore, no network. |
+| Testing | JUnit 4, kotlinx-coroutines-test, Robolectric (Room tests on the JVM). |
 | DI and navigation | Hilt; Navigation Compose with a bottom bar of **3 tabs: Workout, History, Exercises**. |
 | CI | GitHub Actions runs `./gradlew assembleDebug testDebugUnitTest lintDebug` on every push and pull request to `main`. |
 

@@ -1,0 +1,136 @@
+package app.liftlog.data.repository
+
+import androidx.room.withTransaction
+import app.liftlog.data.db.AppDatabase
+import app.liftlog.data.db.HistorySetRow
+import app.liftlog.data.db.PrSetRow
+import app.liftlog.data.db.Workout
+import app.liftlog.data.db.WorkoutDetail
+import app.liftlog.data.db.WorkoutExercise
+import app.liftlog.data.db.WorkoutListItem
+import app.liftlog.data.db.WorkoutSet
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import java.time.Clock
+import javax.inject.Inject
+import javax.inject.Singleton
+
+sealed interface StartResult {
+    data class Started(val workoutId: Long) : StartResult
+    data object AlreadyActive : StartResult
+}
+
+sealed interface FinishResult {
+    data object Finished : FinishResult
+    data object NoDoneSets : FinishResult
+}
+
+sealed interface DoneResult {
+    data object Ok : DoneResult
+    data object MissingValues : DoneResult
+}
+
+/** Workout operations from DESIGN.md §5. Room is the single source of truth. */
+@Singleton
+class WorkoutRepository @Inject constructor(
+    private val db: AppDatabase,
+    private val clock: Clock,
+) {
+    private val workoutDao = db.workoutDao()
+    private val exerciseDao = db.workoutExerciseDao()
+    private val setDao = db.workoutSetDao()
+
+    fun observeActiveWorkout(): Flow<WorkoutDetail?> = workoutDao.observeActiveDetail().map { it?.sorted() }
+
+    fun observeWorkout(id: Long): Flow<WorkoutDetail?> = workoutDao.observeDetail(id).map { it?.sorted() }
+
+    fun observeFinishedWorkouts(): Flow<List<WorkoutListItem>> = workoutDao.observeFinished()
+
+    fun observePrSets(exerciseIds: Collection<Long>): Flow<List<PrSetRow>> =
+        if (exerciseIds.isEmpty()) flowOf(emptyList()) else workoutDao.observePrSets(exerciseIds.distinct())
+
+    fun observeFinishedSets(exerciseIds: Collection<Long>): Flow<List<HistorySetRow>> =
+        if (exerciseIds.isEmpty()) flowOf(emptyList()) else workoutDao.observeFinishedSets(exerciseIds.distinct())
+
+    suspend fun startWorkout(): StartResult = db.withTransaction {
+        if (workoutDao.getActive() != null) {
+            StartResult.AlreadyActive
+        } else {
+            StartResult.Started(workoutDao.insert(Workout(startTime = clock.instant())))
+        }
+    }
+
+    /** Deletes a workout with all its exercises and sets (discard an active one, delete a finished one). */
+    suspend fun deleteWorkout(workoutId: Long) = workoutDao.deleteById(workoutId)
+
+    /** Blank name clears the custom name, so the automatic name is shown again (SPEC 3.5). */
+    suspend fun renameWorkout(workoutId: Long, rawName: String) =
+        workoutDao.setCustomName(workoutId, rawName.trim().ifEmpty { null })
+
+    /** Appends the exercise with one empty set (SPEC 3.2). */
+    suspend fun addExercise(workoutId: Long, exerciseId: Long): Long = db.withTransaction {
+        val position = (exerciseDao.maxPosition(workoutId) ?: -1) + 1
+        val id = exerciseDao.insert(WorkoutExercise(workoutId = workoutId, exerciseId = exerciseId, position = position))
+        setDao.insert(WorkoutSet(workoutExerciseId = id, position = 0))
+        id
+    }
+
+    suspend fun removeWorkoutExercise(workoutExerciseId: Long) = db.withTransaction {
+        val entry = exerciseDao.getById(workoutExerciseId) ?: return@withTransaction
+        exerciseDao.deleteById(workoutExerciseId)
+        renumberExercises(entry.workoutId)
+    }
+
+    suspend fun addSet(workoutExerciseId: Long): Long = db.withTransaction {
+        val position = (setDao.maxPosition(workoutExerciseId) ?: -1) + 1
+        setDao.insert(WorkoutSet(workoutExerciseId = workoutExerciseId, position = position))
+    }
+
+    suspend fun deleteSet(setId: Long) = db.withTransaction {
+        val set = setDao.getById(setId) ?: return@withTransaction
+        setDao.deleteById(setId)
+        setDao.getForWorkoutExercise(set.workoutExerciseId).forEachIndexed { index, s ->
+            if (s.position != index) setDao.setPosition(s.id, index)
+        }
+    }
+
+    /** Stores both values; a done set whose weight or reps becomes empty is unticked (SPEC 3.3). */
+    suspend fun updateSet(setId: Long, weightKg: Double?, reps: Int?) = db.withTransaction {
+        val set = setDao.getById(setId) ?: return@withTransaction
+        setDao.update(
+            set.copy(weightKg = weightKg, reps = reps, isDone = set.isDone && weightKg != null && reps != null),
+        )
+    }
+
+    suspend fun setDone(setId: Long, done: Boolean): DoneResult = db.withTransaction {
+        val set = setDao.getById(setId) ?: return@withTransaction DoneResult.Ok
+        if (done && (set.weightKg == null || set.reps == null)) {
+            DoneResult.MissingValues
+        } else {
+            setDao.update(set.copy(isDone = done))
+            DoneResult.Ok
+        }
+    }
+
+    suspend fun countUntickedSets(workoutId: Long): Int = setDao.count(workoutId, done = false)
+
+    /** Removes unticked sets and exercises left empty, then stores the end time (SPEC 3.5). */
+    suspend fun finishWorkout(workoutId: Long): FinishResult = db.withTransaction {
+        if (setDao.count(workoutId, done = true) == 0) {
+            FinishResult.NoDoneSets
+        } else {
+            setDao.deleteUnticked(workoutId)
+            exerciseDao.deleteEmpty(workoutId)
+            renumberExercises(workoutId)
+            workoutDao.setEndTime(workoutId, clock.instant())
+            FinishResult.Finished
+        }
+    }
+
+    private suspend fun renumberExercises(workoutId: Long) {
+        exerciseDao.getForWorkout(workoutId).forEachIndexed { index, entry ->
+            if (entry.position != index) exerciseDao.setPosition(entry.id, index)
+        }
+    }
+}

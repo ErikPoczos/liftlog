@@ -260,7 +260,7 @@ sequenceDiagram
 |---|---|---|
 | Unit (JVM) | `WorkoutNamer` boundaries (04:59, 05:00, 11:59, 12:00, 16:59, 17:00, 21:59, 22:00, 00:00); `PrCalculator` (first set not a PR, tie not a PR, strict increase, order within a workout, active workout last, deleting an earlier set changes later results); `InputValidator` (weight/reps limits, decimals, comma, blank and duplicate names) | `./gradlew testDebugUnitTest`, CI |
 | ViewModel (JVM, fakes, fixed `Clock`) | Finish dialogs (no done sets, unticked sets), discard, set tick rules | `./gradlew testDebugUnitTest`, CI |
-| DAO (in-memory Room) | Seed once, unique names, RESTRICT on used exercise, CASCADE on workout delete, one active workout, `finishWorkout` cleanup, previous-sets query | `./gradlew connectedDebugAndroidTest`, locally per milestone |
+| DAO / repository (in-memory Room on Robolectric, JVM) | Seed once, unique names, RESTRICT on used exercise, CASCADE on workout delete, one active workout, `finishWorkout` cleanup, previous-sets query | `./gradlew testDebugUnitTest`, CI (Robolectric pinned to SDK 35 in `app/src/test/resources/robolectric.properties`, because its SDK 36 sandbox needs Java 21) |
 | Manual | Every SPEC acceptance criterion; process death (SPEC 3.4) | Per milestone and at the final check |
 
 ## 10. Traceability
