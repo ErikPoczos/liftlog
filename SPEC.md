@@ -2,7 +2,7 @@
 
 LiftLog is a simple, free, fully offline Android app for logging gym workouts: exercises, sets, weight and reps. Think of a lightweight Hevy with fewer features. There is one user per device, no accounts and no backend.
 
-This document says **what** the app must do and how each requirement is tested. [DESIGN.md](DESIGN.md) says **how** it is built, and [CLAUDE.md](CLAUDE.md) holds the build commands and working rules for agents and developers. The short pitch is [project.md](project.md). Where they differ, this document wins. Backlog: GitHub issues at https://github.com/ErikPoczos/liftlog. Story issue numbers match the feature IDs below.
+This document says **what** the app must do and how each requirement is tested. [DESIGN.md](DESIGN.md) says **how** it is built, and [CLAUDE.md](CLAUDE.md) holds the build commands and working rules for agents and developers. The short pitch is [project.md](project.md). Where they differ, this document wins. Backlog: GitHub issues at https://github.com/ErikPoczos/liftlog. Story issue titles carry the feature IDs below (e.g. "[Story 3.5]"), and each story is assigned to its milestone from §5.
 
 ---
 
