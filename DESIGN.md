@@ -142,7 +142,7 @@ Input `endTime: Instant?`, `zone: ZoneId` → `String?` (null if no end time). L
 - Reps text: integer 1–999, else error.
 
 ### Constants
-`MAX_WEIGHT_KG = 999.99`, `WEIGHT_DECIMALS = 2`, `MAX_REPS = 999`, `TEXT_INPUT_DEBOUNCE = 300 ms`.
+`MAX_WEIGHT_KG = 999.99`, `WEIGHT_DECIMALS = 2`, `MAX_REPS = 999` (in `domain`); `SET_WRITE_DEBOUNCE_MS = 300` (in `ui.workout`).
 
 ## 5. Repository contract
 
@@ -211,7 +211,7 @@ flowchart LR
 | Exercise list / picker | `ExerciseListViewModel` | `items: List<(id, name, bestText?)>`, `pickerMode`, `dialog` (Delete, InUse(n)) |
 | Exercise form | `ExerciseFormViewModel` | `name`, `error: Required / Duplicate / null`, `isEdit` |
 
-Text in set fields is kept locally in the row while typing; valid values are written after a 300 ms debounce and flushed before Finish or Discard (SPEC 3.4).
+Text in set fields is kept as a draft in `WorkoutViewModel` while typing; valid values are written after a 300 ms debounce, and a pending write is flushed right before the set is ticked and before Finish (SPEC 3.4). Discard drops pending writes. Invalid text is shown with an error and never written. A set is deleted by swiping its row to the left (SPEC 3.3 allows swipe or icon); the row also offers a "Delete set N" accessibility action.
 
 ## 8. Key flows
 

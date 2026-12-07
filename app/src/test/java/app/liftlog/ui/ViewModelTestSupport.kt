@@ -21,8 +21,12 @@ import org.junit.runner.Description
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainDispatcherRule : TestWatcher() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private val dispatcher = UnconfinedTestDispatcher()
 
-    override fun starting(description: Description) = Dispatchers.setMain(UnconfinedTestDispatcher())
+    override fun starting(description: Description) = Dispatchers.setMain(dispatcher)
+
+    /** Moves virtual time forward, e.g. past the set-write debounce. */
+    fun advanceTimeBy(millis: Long) = dispatcher.scheduler.advanceTimeBy(millis)
 
     override fun finished(description: Description) {
         scope.cancel()

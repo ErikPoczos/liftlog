@@ -23,9 +23,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +36,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.liftlog.ui.components.ConfirmDialog
 import app.liftlog.ui.components.EmptyState
+import app.liftlog.ui.components.SetHeader
+import app.liftlog.ui.components.SetRow
 
 /** Workout tab (SPEC 3.1–3.6). */
 @Composable
@@ -81,11 +85,11 @@ private fun ActiveWorkout(state: WorkoutUiState, viewModel: WorkoutViewModel, on
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(state.exercises, key = { it.workoutExerciseId }) { block ->
-                ExerciseCard(block, onRemove = { viewModel.onRemoveExerciseClick(block) })
+                ExerciseCard(block, viewModel)
             }
             item {
                 Button(onClick = onAddExercise, modifier = Modifier.fillMaxWidth()) {
@@ -123,9 +127,9 @@ private fun ActiveWorkout(state: WorkoutUiState, viewModel: WorkoutViewModel, on
 }
 
 @Composable
-private fun ExerciseCard(block: ExerciseBlock, onRemove: () -> Unit) {
+private fun ExerciseCard(block: ExerciseBlock, viewModel: WorkoutViewModel) {
     ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 12.dp)) {
+        Column(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = block.name,
@@ -133,8 +137,35 @@ private fun ExerciseCard(block: ExerciseBlock, onRemove: () -> Unit) {
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = onRemove) {
+                IconButton(onClick = { viewModel.onRemoveExerciseClick(block) }) {
                     Icon(Icons.Filled.Close, contentDescription = "Remove ${block.name}")
+                }
+            }
+            Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SetHeader()
+                block.sets.forEach { set ->
+                    key(set.setId) {
+                        SetRow(
+                            number = set.number,
+                            weightText = set.weightText,
+                            repsText = set.repsText,
+                            weightError = set.weightError,
+                            repsError = set.repsError,
+                            isDone = set.isDone,
+                            canTick = set.canTick,
+                            previous = null,
+                            isPr = false,
+                            onWeightChange = { viewModel.onWeightChange(set.setId, it) },
+                            onRepsChange = { viewModel.onRepsChange(set.setId, it) },
+                            onDoneChange = { viewModel.onDoneChange(set.setId, it) },
+                            onPreviousClick = null,
+                            onDelete = { viewModel.onDeleteSet(set.setId) },
+                        )
+                    }
+                }
+                TextButton(onClick = { viewModel.onAddSet(block.workoutExerciseId) }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Add, contentDescription = null)
+                    Text("Add set", Modifier.padding(start = 8.dp))
                 }
             }
         }

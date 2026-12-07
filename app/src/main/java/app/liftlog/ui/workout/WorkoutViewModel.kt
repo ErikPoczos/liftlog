@@ -3,21 +3,26 @@ package app.liftlog.ui.workout
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.liftlog.data.db.WorkoutDetail
+import app.liftlog.data.db.WorkoutSet
 import app.liftlog.data.repository.WorkoutRepository
 import app.liftlog.domain.Formatters
+import app.liftlog.domain.InputValidator
+import app.liftlog.domain.Parsed
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Duration
@@ -25,10 +30,25 @@ import javax.inject.Inject
 
 const val IN_PROGRESS_NAME = "Workout in progress"
 
+/** Valid set values are written this long after the last keystroke (SPEC 3.4, DESIGN.md §7). */
+const val SET_WRITE_DEBOUNCE_MS = 300L
+
+data class SetRowState(
+    val setId: Long,
+    val number: Int,
+    val weightText: String,
+    val repsText: String,
+    val weightError: String?,
+    val repsError: String?,
+    val isDone: Boolean,
+    val canTick: Boolean,
+)
+
 data class ExerciseBlock(
     val workoutExerciseId: Long,
     val exerciseId: Long,
     val name: String,
+    val sets: List<SetRowState>,
 )
 
 sealed interface WorkoutDialog {
@@ -46,6 +66,9 @@ data class WorkoutUiState(
     val active: Boolean get() = workoutId != null
 }
 
+/** Text the user is typing in a set row; kept here until it is valid and written to Room. */
+private data class Draft(val weight: String, val reps: String)
+
 /** Workout tab: start, log and discard the active workout (SPEC 3.1–3.6). */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -54,10 +77,12 @@ class WorkoutViewModel @Inject constructor(
     private val clock: Clock,
 ) : ViewModel() {
     private val dialog = MutableStateFlow<WorkoutDialog?>(null)
+    private val drafts = MutableStateFlow<Map<Long, Draft>>(emptyMap())
+    private val pendingWrites = mutableMapOf<Long, Job>()
     private val active = workouts.observeActiveWorkout()
 
     val state: StateFlow<WorkoutUiState> =
-        combine(active, dialog) { detail, dialog -> detail.toUiState(dialog) }
+        combine(active, dialog, drafts) { detail, dialog, drafts -> detail.toUiState(dialog, drafts) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkoutUiState())
 
     /** Elapsed time since the start, updated every second (SPEC 3.1). */
@@ -78,7 +103,7 @@ class WorkoutViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
-    private fun WorkoutDetail?.toUiState(dialog: WorkoutDialog?): WorkoutUiState {
+    private fun WorkoutDetail?.toUiState(dialog: WorkoutDialog?, drafts: Map<Long, Draft>): WorkoutUiState {
         if (this == null) return WorkoutUiState(loaded = true)
         return WorkoutUiState(
             loaded = true,
@@ -89,11 +114,35 @@ class WorkoutViewModel @Inject constructor(
                     workoutExerciseId = entry.workoutExercise.id,
                     exerciseId = entry.exercise.id,
                     name = entry.exercise.name,
+                    sets = entry.sets.mapIndexed { index, set -> set.toRowState(index + 1, drafts[set.id]) },
                 )
             },
             dialog = dialog,
         )
     }
+
+    private fun WorkoutSet.toRowState(number: Int, draft: Draft?): SetRowState {
+        val weightText = draft?.weight ?: weightKg?.let(Formatters::weight).orEmpty()
+        val repsText = draft?.reps ?: reps?.toString().orEmpty()
+        val weight = InputValidator.parseWeight(weightText)
+        val reps = InputValidator.parseReps(repsText)
+        val canTick = weight is Parsed.Value && reps is Parsed.Value
+        return SetRowState(
+            setId = id,
+            number = number,
+            weightText = weightText,
+            repsText = repsText,
+            weightError = (weight as? Parsed.Error)?.message,
+            repsError = (reps as? Parsed.Error)?.message,
+            isDone = isDone && canTick,
+            canTick = canTick,
+        )
+    }
+
+    private fun row(setId: Long): SetRowState? =
+        state.value.exercises.firstNotNullOfOrNull { block -> block.sets.firstOrNull { it.setId == setId } }
+
+    // --- Workout ---------------------------------------------------------------------------
 
     fun onStart() {
         viewModelScope.launch { workouts.startWorkout() }
@@ -106,7 +155,13 @@ class WorkoutViewModel @Inject constructor(
     fun onConfirmDiscard() {
         val id = state.value.workoutId
         dialog.value = null
-        if (id != null) viewModelScope.launch { workouts.deleteWorkout(id) }
+        if (id != null) {
+            viewModelScope.launch {
+                cancelPendingWrites()
+                workouts.deleteWorkout(id)
+                drafts.value = emptyMap()
+            }
+        }
     }
 
     fun onRemoveExerciseClick(block: ExerciseBlock) {
@@ -120,5 +175,66 @@ class WorkoutViewModel @Inject constructor(
 
     fun onDismissDialog() {
         dialog.value = null
+    }
+
+    // --- Sets (SPEC 3.3, 3.4) ----------------------------------------------------------------
+
+    fun onAddSet(workoutExerciseId: Long) {
+        viewModelScope.launch { workouts.addSet(workoutExerciseId) }
+    }
+
+    fun onDeleteSet(setId: Long) {
+        pendingWrites.remove(setId)?.cancel()
+        drafts.update { it - setId }
+        viewModelScope.launch { workouts.deleteSet(setId) }
+    }
+
+    fun onWeightChange(setId: Long, text: String) = edit(setId) { it.copy(weight = text) }
+
+    fun onRepsChange(setId: Long, text: String) = edit(setId) { it.copy(reps = text) }
+
+    private fun edit(setId: Long, change: (Draft) -> Draft) {
+        val row = row(setId) ?: return
+        drafts.update { it + (setId to change(it[setId] ?: Draft(row.weightText, row.repsText))) }
+        pendingWrites.remove(setId)?.cancel()
+        pendingWrites[setId] = viewModelScope.launch {
+            delay(SET_WRITE_DEBOUNCE_MS)
+            pendingWrites.remove(setId)
+            write(setId)
+        }
+    }
+
+    /** Writes the draft if both fields are valid or empty; invalid input is never stored. */
+    private suspend fun write(setId: Long) {
+        val draft = drafts.value[setId] ?: return
+        val weight = InputValidator.parseWeight(draft.weight)
+        val reps = InputValidator.parseReps(draft.reps)
+        if (weight is Parsed.Error || reps is Parsed.Error) return
+        workouts.updateSet(setId, (weight as? Parsed.Value)?.value, (reps as? Parsed.Value)?.value)
+    }
+
+    private suspend fun flush(setId: Long) {
+        pendingWrites.remove(setId)?.let {
+            it.cancel()
+            write(setId)
+        }
+    }
+
+    /** Stores all pending edits now; called before Finish (SPEC 3.4). */
+    private suspend fun flushAll() {
+        pendingWrites.keys.toList().forEach { flush(it) }
+    }
+
+    private fun cancelPendingWrites() {
+        pendingWrites.values.forEach { it.cancel() }
+        pendingWrites.clear()
+    }
+
+    fun onDoneChange(setId: Long, done: Boolean) {
+        if (done && row(setId)?.canTick != true) return
+        viewModelScope.launch {
+            flush(setId)
+            workouts.setDone(setId, done)
+        }
     }
 }
