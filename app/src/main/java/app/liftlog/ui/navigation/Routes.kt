@@ -18,6 +18,10 @@ object ExercisesTab
 @Serializable
 data class ExerciseForm(val exerciseId: Long? = null, val addToWorkout: Boolean = false)
 
+/** A finished workout from History. */
+@Serializable
+data class WorkoutDetail(val workoutId: Long)
+
 /** Pick an exercise to add to the active workout. */
 @Serializable
 object ExercisePicker

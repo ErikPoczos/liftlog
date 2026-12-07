@@ -1,9 +1,7 @@
 package app.liftlog.ui
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -16,7 +14,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -25,6 +22,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation.toRoute
 import app.liftlog.ui.exercises.ExerciseFormScreen
 import app.liftlog.ui.exercises.ExercisePickerScreen
@@ -33,7 +31,10 @@ import app.liftlog.ui.navigation.ExerciseForm
 import app.liftlog.ui.navigation.ExercisePicker
 import app.liftlog.ui.navigation.ExercisesTab
 import app.liftlog.ui.navigation.HistoryTab
+import app.liftlog.ui.navigation.WorkoutDetail
 import app.liftlog.ui.navigation.WorkoutTab
+import app.liftlog.ui.history.HistoryScreen
+import app.liftlog.ui.history.WorkoutDetailScreen
 import app.liftlog.ui.workout.WorkoutScreen
 import kotlin.reflect.KClass
 
@@ -91,7 +92,13 @@ fun LiftLogApp() {
                     onNewExercise = { navController.navigate(ExerciseForm(addToWorkout = true)) },
                 )
             }
-            composable<HistoryTab> { Placeholder("History") }
+            composable<HistoryTab> {
+                HistoryScreen(onOpen = { id -> navController.navigate(WorkoutDetail(id)) })
+            }
+            composable<WorkoutDetail> {
+                // dropUnlessResumed: the back arrow and the "workout deleted" close can't pop twice.
+                WorkoutDetailScreen(onBack = dropUnlessResumed { navController.popBackStack() })
+            }
             composable<ExercisesTab> {
                 ExercisesScreen(
                     onCreate = { navController.navigate(ExerciseForm()) },
@@ -114,9 +121,4 @@ fun LiftLogApp() {
             }
         }
     }
-}
-
-@Composable
-private fun Placeholder(text: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(text) }
 }
