@@ -11,10 +11,14 @@ import app.liftlog.domain.IN_PROGRESS_NAME
 import app.liftlog.domain.WorkoutNamer
 import app.liftlog.ui.navigation.WorkoutDetail as WorkoutDetailRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Clock
@@ -42,6 +46,7 @@ data class WorkoutDetailUiState(
 )
 
 /** A past workout: view, rename, delete (SPEC 4.2, 4.3). */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class WorkoutDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -51,11 +56,17 @@ class WorkoutDetailViewModel @Inject constructor(
     private val workoutId = savedStateHandle.toRoute<WorkoutDetailRoute>().workoutId
     private val dialog = MutableStateFlow<DetailDialog?>(null)
 
+    private val workout = workouts.observeWorkout(workoutId)
+    private val prSetIds = workout
+        .map { detail -> detail?.exercises?.map { it.exercise.id }?.toSet().orEmpty() }
+        .distinctUntilChanged()
+        .flatMapLatest { workouts.observePrSetIds(it) }
+
     val state: StateFlow<WorkoutDetailUiState> =
-        combine(workouts.observeWorkout(workoutId), dialog) { detail, dialog -> detail.toUiState(dialog) }
+        combine(workout, dialog, prSetIds) { detail, dialog, prs -> detail.toUiState(dialog, prs) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkoutDetailUiState())
 
-    private fun WorkoutDetail?.toUiState(dialog: DetailDialog?): WorkoutDetailUiState {
+    private fun WorkoutDetail?.toUiState(dialog: DetailDialog?, prSetIds: Set<Long>): WorkoutDetailUiState {
         if (this == null) return WorkoutDetailUiState(loaded = true, gone = true)
         val zone = clock.zone
         val end = workout.endTime ?: workout.startTime
@@ -76,7 +87,7 @@ class WorkoutDetailViewModel @Inject constructor(
                             setId = set.id,
                             number = index + 1,
                             text = if (set.weightKg != null && set.reps != null) Formatters.set(set.weightKg, set.reps) else "–",
-                            isPr = false,
+                            isPr = set.id in prSetIds,
                         )
                     },
                 )

@@ -188,7 +188,7 @@ private fun ExerciseCard(block: ExerciseBlock, viewModel: WorkoutViewModel) {
                             isDone = set.isDone,
                             canTick = set.canTick,
                             previous = set.previousText,
-                            isPr = false,
+                            isPr = set.isPr,
                             onWeightChange = { viewModel.onWeightChange(set.setId, it) },
                             onRepsChange = { viewModel.onRepsChange(set.setId, it) },
                             onDoneChange = { viewModel.onDoneChange(set.setId, it) },

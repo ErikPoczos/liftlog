@@ -10,6 +10,8 @@ import app.liftlog.data.db.WorkoutExercise
 import app.liftlog.data.db.WorkoutListItem
 import app.liftlog.data.db.WorkoutSet
 import app.liftlog.domain.PastSet
+import app.liftlog.domain.PrCalculator
+import app.liftlog.domain.PrCandidate
 import app.liftlog.domain.PreviousSet
 import app.liftlog.domain.PreviousValues
 import kotlinx.coroutines.flow.Flow
@@ -50,8 +52,19 @@ class WorkoutRepository @Inject constructor(
 
     fun observeFinishedWorkouts(): Flow<List<WorkoutListItem>> = workoutDao.observeFinished()
 
-    fun observePrSets(exerciseIds: Collection<Long>): Flow<List<PrSetRow>> =
-        if (exerciseIds.isEmpty()) flowOf(emptyList()) else workoutDao.observePrSets(exerciseIds.distinct())
+    /** IDs of the sets that are PRs among all sets of these exercises (SPEC 5.1, 4.2). */
+    fun observePrSetIds(exerciseIds: Collection<Long>): Flow<Set<Long>> =
+        if (exerciseIds.isEmpty()) {
+            flowOf(emptySet())
+        } else {
+            workoutDao.observePrSets(exerciseIds.distinct()).map { rows ->
+                PrCalculator.prSetIds(rows.map { it.toCandidate() })
+            }
+        }
+
+    private fun PrSetRow.toCandidate() = PrCandidate(
+        setId, exerciseId, workoutId, workoutStart, isActiveWorkout, exercisePosition, setPosition, weightKg,
+    )
 
     /** Last time's sets per exercise, from the most recent finished workout containing it (SPEC 3.6). */
     fun observePreviousSets(exerciseIds: Collection<Long>): Flow<Map<Long, List<PreviousSet>>> =

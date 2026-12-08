@@ -169,7 +169,7 @@ Input: done sets of finished workouts for the exercises in the active workout, n
 | `observeWorkout` | id → `WorkoutDetail?` | Flow | 4.2 |
 | `observeFinishedWorkouts` | → `List<WorkoutListItem>` newest first | Flow | 4.1 |
 | `observePreviousSets` | exerciseIds → map exerciseId → list of (weightKg, reps) by set position, from the most recent finished workout containing the exercise (its first entry if it was there twice); built by `PreviousValues` from done sets of finished workouts | Flow | 3.6 |
-| `observePrSets` | exerciseIds → `List<PrSetRow>` in PR order | Flow | 4.2, 5.1 |
+| `observePrSetIds` | exerciseIds → IDs of PR sets, computed by `PrCalculator` from all done sets with weight of those exercises (`PrSetRow`) | Flow | 4.2, 5.1 |
 | `startWorkout` | now → `Started(id)` / `AlreadyActive` | suspend | 3.1 |
 | `discardWorkout` / `deleteWorkout` | id | suspend | 3.1, 4.3 |
 | `renameWorkout` | id, name (blank → NULL) | suspend | 3.5, 4.2 |
@@ -252,9 +252,9 @@ sequenceDiagram
 
     U->>VM: tick set (82.5 kg x 3)
     VM->>WR: setDone(setId, true)
-    WR-->>VM: observePrSets re-emits
-    VM->>PC: prSetIds(rows per exercise)
-    PC-->>VM: set ids that are PRs
+    WR->>PC: prSetIds(done sets of the workout's exercises)
+    PC-->>WR: set ids that are PRs
+    WR-->>VM: observePrSetIds emits the new ids
     VM-->>U: set row shows trophy badge
 ```
 
@@ -282,7 +282,7 @@ sequenceDiagram
 | 3.5 | `customName`, `endTime` | `WorkoutNamer` | `finishWorkout`, `renameWorkout` | Workout |
 | 3.6 | finished workouts | `PreviousValues` | `observePreviousSets` | Workout (Previous column) |
 | 4.1 | `workout` finished | `WorkoutNamer`, `Formatters` | `observeFinishedWorkouts` | History |
-| 4.2 | `WorkoutDetail` | `PrCalculator`, `WorkoutNamer` | `observeWorkout`, `observePrSets`, `renameWorkout` | Workout detail |
+| 4.2 | `WorkoutDetail` | `PrCalculator`, `WorkoutNamer` | `observeWorkout`, `observePrSetIds`, `renameWorkout` | Workout detail |
 | 4.3 | CASCADE | – | `deleteWorkout` | Workout detail |
-| 5.1 | none stored | `PrCalculator` | `observePrSets` | Workout, detail (`PrBadge`) |
+| 5.1 | none stored | `PrCalculator` | `observePrSetIds` | Workout, detail (`PrBadge`) |
 | 5.2 | `ExerciseWithBest` | – | `observeExercisesWithBest` | Exercise list |

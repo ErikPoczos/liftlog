@@ -45,6 +45,8 @@ data class SetRowState(
     val canTick: Boolean,
     /** Same-numbered set from last time, or null ("–") (SPEC 3.6). */
     val previous: PreviousSet?,
+    /** Done and heavier than every earlier set of this exercise (SPEC 5.1). */
+    val isPr: Boolean,
 ) {
     val previousText: String? get() = previous?.let { Formatters.set(it.weightKg, it.reps) }
 }
@@ -89,14 +91,15 @@ class WorkoutViewModel @Inject constructor(
     private val drafts = MutableStateFlow<Map<Long, Draft>>(emptyMap())
     private val pendingWrites = mutableMapOf<Long, Job>()
     private val active = workouts.observeActiveWorkout()
-    private val previous = active
+    private val exerciseIds = active
         .map { detail -> detail?.exercises?.map { it.exercise.id }?.toSet().orEmpty() }
         .distinctUntilChanged()
-        .flatMapLatest { workouts.observePreviousSets(it) }
+    private val previous = exerciseIds.flatMapLatest { workouts.observePreviousSets(it) }
+    private val prSetIds = exerciseIds.flatMapLatest { workouts.observePrSetIds(it) }
 
     val state: StateFlow<WorkoutUiState> =
-        combine(active, dialog, drafts, previous) { detail, dialog, drafts, previous ->
-            detail.toUiState(dialog, drafts, previous)
+        combine(active, dialog, drafts, previous, prSetIds) { detail, dialog, drafts, previous, prs ->
+            detail.toUiState(dialog, drafts, previous, prs)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkoutUiState())
 
     /** Elapsed time since the start, updated every second (SPEC 3.1). */
@@ -121,6 +124,7 @@ class WorkoutViewModel @Inject constructor(
         dialog: WorkoutDialog?,
         drafts: Map<Long, Draft>,
         previous: Map<Long, List<PreviousSet>>,
+        prSetIds: Set<Long>,
     ): WorkoutUiState {
         if (this == null) return WorkoutUiState(loaded = true)
         return WorkoutUiState(
@@ -134,7 +138,7 @@ class WorkoutViewModel @Inject constructor(
                     exerciseId = entry.exercise.id,
                     name = entry.exercise.name,
                     sets = entry.sets.mapIndexed { index, set ->
-                        set.toRowState(index + 1, drafts[set.id], previous[entry.exercise.id]?.getOrNull(index))
+                        set.toRowState(index + 1, drafts[set.id], previous[entry.exercise.id]?.getOrNull(index), set.id in prSetIds)
                     },
                 )
             },
@@ -142,7 +146,7 @@ class WorkoutViewModel @Inject constructor(
         )
     }
 
-    private fun WorkoutSet.toRowState(number: Int, draft: Draft?, previous: PreviousSet?): SetRowState {
+    private fun WorkoutSet.toRowState(number: Int, draft: Draft?, previous: PreviousSet?, isPr: Boolean): SetRowState {
         val weightText = draft?.weight ?: weightKg?.let(Formatters::weight).orEmpty()
         val repsText = draft?.reps ?: reps?.toString().orEmpty()
         val weight = InputValidator.parseWeight(weightText)
@@ -158,6 +162,8 @@ class WorkoutViewModel @Inject constructor(
             isDone = isDone && canTick,
             canTick = canTick,
             previous = previous,
+            // The badge follows what is stored; hide it while the row shows unsaved or invalid input.
+            isPr = isPr && isDone && canTick,
         )
     }
 

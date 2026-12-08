@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.liftlog.data.repository.ExerciseDeleteResult
 import app.liftlog.data.repository.ExerciseRepository
+import app.liftlog.domain.Formatters
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -37,7 +38,7 @@ class ExerciseListViewModel @Inject constructor(
         combine(exercises.observeExercisesWithBest(), dialog) { list, dialog ->
             ExerciseListUiState(
                 loaded = true,
-                items = list.map { ExerciseItem(it.id, it.name, bestText = null) },
+                items = list.map { ExerciseItem(it.id, it.name, bestText = it.bestWeightKg?.let(::bestText)) },
                 dialog = dialog,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ExerciseListUiState())
@@ -64,6 +65,9 @@ class ExerciseListViewModel @Inject constructor(
         dialog.value = null
     }
 }
+
+/** "Best: 82.5 kg" (SPEC 5.2). */
+fun bestText(kg: Double): String = "Best: ${Formatters.weight(kg)} kg"
 
 fun inUseMessage(workoutCount: Int): String {
     val workouts = if (workoutCount == 1) "workout" else "workouts"
