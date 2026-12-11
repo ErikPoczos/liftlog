@@ -109,6 +109,37 @@ interface WorkoutDao {
         """,
     )
     fun observeFinishedSets(exerciseIds: List<Long>): Flow<List<HistorySetRow>>
+
+    /** Like [observePrSets], for every exercise, with name, reps and workout end (home "Recent PRs"). */
+    @Query(
+        """
+        SELECT s.id AS setId, we.exerciseId, e.name AS exerciseName, w.id AS workoutId,
+            w.startTime AS workoutStart, w.endTime AS workoutEnd, (w.endTime IS NULL) AS isActiveWorkout,
+            we.position AS exercisePosition, s.position AS setPosition, s.weightKg, s.reps
+        FROM workout_set s
+        JOIN workout_exercise we ON s.workoutExerciseId = we.id
+        JOIN workout w ON we.workoutId = w.id
+        JOIN exercise e ON we.exerciseId = e.id
+        WHERE s.isDone = 1 AND s.weightKg IS NOT NULL
+        ORDER BY isActiveWorkout ASC, w.startTime ASC, w.id ASC, we.position ASC, s.position ASC
+        """,
+    )
+    fun observeAllPrSets(): Flow<List<PrSetDetailRow>>
+
+    /**
+     * Exercise names of the [limit] most recent finished workouts, one row per workout exercise
+     * (a workout without exercises gives one row with a null name), newest workout first.
+     */
+    @Query(
+        """
+        SELECT w.id AS workoutId, w.customName, w.startTime, w.endTime, e.name AS exerciseName
+        FROM (SELECT * FROM workout WHERE endTime IS NOT NULL ORDER BY startTime DESC, id DESC LIMIT :limit) w
+        LEFT JOIN workout_exercise we ON we.workoutId = w.id
+        LEFT JOIN exercise e ON we.exerciseId = e.id
+        ORDER BY w.startTime DESC, w.id DESC, we.position ASC
+        """,
+    )
+    fun observeRecentFinishedExercises(limit: Int): Flow<List<RecentWorkoutExerciseRow>>
 }
 
 @Dao

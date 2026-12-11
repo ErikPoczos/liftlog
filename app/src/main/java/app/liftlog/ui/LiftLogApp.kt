@@ -84,7 +84,10 @@ fun LiftLogApp() {
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
         ) {
             composable<WorkoutTab> {
-                WorkoutScreen(onAddExercise = { navController.navigate(ExercisePicker) })
+                WorkoutScreen(
+                    onAddExercise = { navController.navigate(ExercisePicker) },
+                    onOpenWorkout = { id -> navController.navigate(WorkoutDetail(id)) },
+                )
             }
             composable<ExercisePicker> {
                 ExercisePickerScreen(

@@ -58,6 +58,24 @@ class FormattersTest {
     }
 
     @Test
+    fun shortDate_inLocalTime() {
+        assertEquals("Thu 3 Dec", Formatters.shortDate(Instant.parse("2026-12-03T08:00:00Z"), zone))
+        assertEquals("Fri 4 Dec", Formatters.shortDate(Instant.parse("2026-12-03T23:30:00Z"), zone))
+    }
+
+    @Test
+    fun relativeDay_byLocalCalendarDate() {
+        val now = Instant.parse("2026-12-14T10:00:00Z") // 11:00 in Bratislava
+        assertEquals("today", Formatters.relativeDay(Instant.parse("2026-12-13T23:30:00Z"), now, zone))
+        assertEquals("today", Formatters.relativeDay(now, now, zone))
+        assertEquals("yesterday", Formatters.relativeDay(Instant.parse("2026-12-13T22:59:00Z"), now, zone))
+        assertEquals("yesterday", Formatters.relativeDay(Instant.parse("2026-12-12T23:00:00Z"), now, zone))
+        assertEquals("2 days ago", Formatters.relativeDay(Instant.parse("2026-12-12T22:59:00Z"), now, zone))
+        assertEquals("10 days ago", Formatters.relativeDay(Instant.parse("2026-12-04T08:00:00Z"), now, zone))
+        assertEquals("today", Formatters.relativeDay(now.plusSeconds(3600), now, zone))
+    }
+
+    @Test
     fun exerciseCount_pluralizes() {
         assertEquals("1 exercise", Formatters.exerciseCount(1))
         assertEquals("3 exercises", Formatters.exerciseCount(3))

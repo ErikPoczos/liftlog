@@ -3,7 +3,9 @@ package app.liftlog.data.repository
 import androidx.room.withTransaction
 import app.liftlog.data.db.AppDatabase
 import app.liftlog.data.db.HistorySetRow
+import app.liftlog.data.db.PrSetDetailRow
 import app.liftlog.data.db.PrSetRow
+import app.liftlog.data.db.RecentWorkoutExerciseRow
 import app.liftlog.data.db.Workout
 import app.liftlog.data.db.WorkoutDetail
 import app.liftlog.data.db.WorkoutExercise
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.time.Clock
+import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -35,6 +38,25 @@ sealed interface DoneResult {
     data object Ok : DoneResult
     data object MissingValues : DoneResult
 }
+
+/** A PR set from a finished workout, for the home summary. */
+data class RecentPr(
+    val setId: Long,
+    val workoutId: Long,
+    val exerciseName: String,
+    val weightKg: Double,
+    val reps: Int,
+    val workoutStart: Instant,
+)
+
+/** A finished workout with the names of its exercises in order, for the home summary. */
+data class RecentWorkout(
+    val id: Long,
+    val customName: String?,
+    val startTime: Instant,
+    val endTime: Instant,
+    val exerciseNames: List<String>,
+)
 
 /** Workout operations from DESIGN.md §5. Room is the single source of truth. */
 @Singleton
@@ -78,6 +100,50 @@ class WorkoutRepository @Inject constructor(
 
     private fun HistorySetRow.toPastSet() =
         PastSet(exerciseId, workoutId, exercisePosition, setPosition, weightKg, reps)
+
+    /**
+     * PR sets from finished workouts started at or after [since], newest workout first, then by
+     * exercise position. PRs are computed by [PrCalculator] against the full history, not only the
+     * window. When one exercise has several PR sets in the same workout, only the heaviest is kept.
+     */
+    fun observeRecentPrs(since: Instant): Flow<List<RecentPr>> =
+        workoutDao.observeAllPrSets().map { rows ->
+            val prIds = PrCalculator.prSetIds(
+                rows.map {
+                    PrCandidate(
+                        it.setId, it.exerciseId, it.workoutId, it.workoutStart, it.isActiveWorkout,
+                        it.exercisePosition, it.setPosition, it.weightKg,
+                    )
+                },
+            )
+            rows.asSequence()
+                .filter { it.setId in prIds && !it.isActiveWorkout && it.workoutStart >= since && it.reps != null }
+                .groupBy { it.workoutId to it.exerciseId }
+                .values
+                .map { sets -> sets.maxBy { it.weightKg } }
+                .sortedWith(
+                    compareByDescending<PrSetDetailRow> { it.workoutStart }
+                        .thenByDescending { it.workoutId }
+                        .thenBy { it.exercisePosition }
+                        .thenBy { it.setPosition },
+                )
+                .map { RecentPr(it.setId, it.workoutId, it.exerciseName, it.weightKg, it.reps!!, it.workoutStart) }
+        }
+
+    /** The [limit] most recent finished workouts with their exercise names in order, newest first. */
+    fun observeRecentWorkouts(limit: Int): Flow<List<RecentWorkout>> =
+        workoutDao.observeRecentFinishedExercises(limit).map { rows ->
+            rows.groupBy { it.workoutId }.values.map { group: List<RecentWorkoutExerciseRow> ->
+                val first = group.first()
+                RecentWorkout(
+                    id = first.workoutId,
+                    customName = first.customName,
+                    startTime = first.startTime,
+                    endTime = first.endTime,
+                    exerciseNames = group.mapNotNull { it.exerciseName },
+                )
+            }
+        }
 
     suspend fun startWorkout(): StartResult = db.withTransaction {
         if (workoutDao.getActive() != null) {

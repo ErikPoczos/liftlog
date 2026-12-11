@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ElevatedCard
@@ -38,36 +37,24 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.liftlog.ui.components.ConfirmDialog
 import app.liftlog.domain.IN_PROGRESS_NAME
-import app.liftlog.ui.components.EmptyState
 import app.liftlog.ui.components.MessageDialog
 import app.liftlog.ui.components.RenameDialog
 import app.liftlog.ui.components.SetHeader
 import app.liftlog.ui.components.SetRow
+import app.liftlog.ui.home.HomeContent
 
-/** Workout tab (SPEC 3.1–3.6). */
+/** Workout tab (SPEC 3.1–3.6): the home summary, or the active workout. */
 @Composable
 fun WorkoutScreen(
     onAddExercise: () -> Unit,
+    onOpenWorkout: (Long) -> Unit,
     viewModel: WorkoutViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     when {
         !state.loaded -> Unit
-        !state.active -> StartWorkout(onStart = viewModel::onStart)
+        !state.active -> HomeContent(onStart = viewModel::onStart, onOpenWorkout = onOpenWorkout)
         else -> ActiveWorkout(state, viewModel, onAddExercise)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun StartWorkout(onStart: () -> Unit) {
-    Scaffold(topBar = { TopAppBar(title = { Text("Workout") }) }) { padding ->
-        EmptyState("No active workout", Modifier.padding(padding)) {
-            Button(onClick = onStart) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                Text("Start workout", Modifier.padding(start = 8.dp))
-            }
-        }
     }
 }
 
