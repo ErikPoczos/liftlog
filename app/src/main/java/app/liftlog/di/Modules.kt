@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import app.liftlog.data.db.AppDatabase
 import app.liftlog.data.db.SeedCallback
+import app.liftlog.data.demo.DemoCsvSource
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -21,6 +22,17 @@ object DatabaseModule {
         Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
             .addCallback(SeedCallback)
             .build()
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+object DemoModule {
+    const val DEMO_CSV_ASSET = "demo/hevy_workouts.csv"
+
+    @Provides
+    fun provideDemoCsvSource(@ApplicationContext context: Context): DemoCsvSource = DemoCsvSource {
+        context.assets.open(DEMO_CSV_ASSET).bufferedReader().use { it.readText() }
+    }
 }
 
 @Module
