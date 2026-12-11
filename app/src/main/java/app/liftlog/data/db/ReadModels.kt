@@ -51,6 +51,30 @@ data class PrSetRow(
     val weightKg: Double,
 )
 
+/** A done set with weight of any exercise, for PRs on the home summary. */
+data class PrSetDetailRow(
+    val setId: Long,
+    val exerciseId: Long,
+    val exerciseName: String,
+    val workoutId: Long,
+    val workoutStart: Instant,
+    val workoutEnd: Instant?,
+    val isActiveWorkout: Boolean,
+    val exercisePosition: Int,
+    val setPosition: Int,
+    val weightKg: Double,
+    val reps: Int?,
+)
+
+/** One exercise of a recent finished workout (null name when the workout has no exercises). */
+data class RecentWorkoutExerciseRow(
+    val workoutId: Long,
+    val customName: String?,
+    val startTime: Instant,
+    val endTime: Instant,
+    val exerciseName: String?,
+)
+
 /** A done set from a finished workout, newest workout first (SPEC 3.6). */
 data class HistorySetRow(
     val exerciseId: Long,
