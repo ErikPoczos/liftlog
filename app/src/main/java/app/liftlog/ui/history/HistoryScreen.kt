@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -17,15 +18,18 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import app.liftlog.data.demo.DemoDataRepository
 import app.liftlog.data.repository.WorkoutRepository
 import app.liftlog.domain.Formatters
 import app.liftlog.domain.WorkoutNamer
 import app.liftlog.ui.components.EmptyState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Duration
 import javax.inject.Inject
@@ -38,18 +42,26 @@ data class HistoryItem(
     val exerciseCount: String,
 )
 
-data class HistoryUiState(val loaded: Boolean = false, val items: List<HistoryItem> = emptyList())
+data class HistoryUiState(
+    val loaded: Boolean = false,
+    val items: List<HistoryItem> = emptyList(),
+    val loadingDemo: Boolean = false,
+)
 
-/** Finished workouts, newest first (SPEC 4.1). */
+/** Finished workouts, newest first (SPEC 4.1), and "Load demo data" on an empty history (SPEC 4.4). */
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
     workouts: WorkoutRepository,
     clock: Clock,
+    private val demoData: DemoDataRepository,
 ) : ViewModel() {
+    private val loadingDemo = MutableStateFlow(false)
+
     val state: StateFlow<HistoryUiState> = workouts.observeFinishedWorkouts()
-        .map { list ->
+        .combine(loadingDemo) { list, loading ->
             HistoryUiState(
                 loaded = true,
+                loadingDemo = loading,
                 items = list.map { w ->
                     val end = w.endTime ?: w.startTime
                     HistoryItem(
@@ -63,6 +75,19 @@ class HistoryViewModel @Inject constructor(
             )
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryUiState())
+
+    /** Inserts the bundled demo workouts; the list then updates from Room. Ignored while loading. */
+    fun onLoadDemoData() {
+        if (loadingDemo.value) return
+        loadingDemo.value = true
+        viewModelScope.launch {
+            try {
+                demoData.loadDemoData()
+            } finally {
+                loadingDemo.value = false
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,7 +99,11 @@ fun HistoryScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     Scaffold(topBar = { TopAppBar(title = { Text("History") }) }) { padding ->
         if (state.loaded && state.items.isEmpty()) {
-            EmptyState("No workouts yet", Modifier.padding(padding))
+            EmptyState("No workouts yet", Modifier.padding(padding)) {
+                OutlinedButton(onClick = viewModel::onLoadDemoData, enabled = !state.loadingDemo) {
+                    Text("Load demo data")
+                }
+            }
         } else {
             LazyColumn(Modifier.padding(padding)) {
                 items(state.items, key = { it.id }) { item ->

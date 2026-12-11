@@ -3,6 +3,8 @@ package app.liftlog.ui.history
 import androidx.lifecycle.SavedStateHandle
 import app.liftlog.data.MutableClock
 import app.liftlog.data.db.AppDatabase
+import app.liftlog.data.demo.DemoCsvSource
+import app.liftlog.data.demo.DemoDataRepository
 import app.liftlog.data.repository.ExerciseRepository
 import app.liftlog.data.repository.StartResult
 import app.liftlog.data.repository.WorkoutRepository
@@ -32,6 +34,13 @@ class HistoryViewModelsTest {
     private lateinit var clock: MutableClock
     private lateinit var workouts: WorkoutRepository
     private var bench = 0L
+    private val demoCsv = DemoCsvSource {
+        listOf(
+            "title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_kg,reps,distance_km,duration_seconds,rpe",
+            "Upper body,\"04 Dec 2026, 16:31\",\"04 Dec 2026, 17:43\",,Bench Press,,,0,normal,80,8,,,",
+            "Lower body,\"03 Dec 2026, 07:00\",\"03 Dec 2026, 08:00\",,Squat,,,0,normal,100,5,,,",
+        ).joinToString("\n")
+    }
 
     @Before
     fun setUp() {
@@ -59,14 +68,29 @@ class HistoryViewModelsTest {
         id
     }
 
+    private fun history() = HistoryViewModel(workouts, clock, DemoDataRepository(db, clock, demoCsv))
+
     private fun detail(id: Long) = WorkoutDetailViewModel(SavedStateHandle(mapOf("workoutId" to id)), workouts, clock)
 
     @Test
     fun emptyHistory() {
-        val vm = HistoryViewModel(workouts, clock)
+        val vm = history()
         main.keepCollecting(vm.state)
         waitFor("loaded") { vm.state.value.loaded }
         assertEquals(emptyList<HistoryItem>(), vm.state.value.items)
+    }
+
+    @Test
+    fun emptyHistory_loadDemoData_fillsTheList() {
+        val vm = history()
+        main.keepCollecting(vm.state)
+        waitFor("loaded") { vm.state.value.loaded }
+        vm.onLoadDemoData()
+        waitFor("two demo workouts") { vm.state.value.items.size == 2 && !vm.state.value.loadingDemo }
+        // The clock is 2026-12-14, so the newest demo workout moves to yesterday, the other a day earlier.
+        val (newest, older) = vm.state.value.items
+        assertEquals(HistoryItem(newest.id, "Upper body", "Sun 13 Dec 2026", "1 h 12 min", "1 exercise"), newest)
+        assertEquals(HistoryItem(older.id, "Lower body", "Sat 12 Dec 2026", "1 h 00 min", "1 exercise"), older)
     }
 
     @Test
@@ -75,7 +99,7 @@ class HistoryViewModelsTest {
         finishedWorkout("2026-12-14T18:00:00Z", 65, 82.5 to 5)
         runBlocking { workouts.startWorkout() }
 
-        val vm = HistoryViewModel(workouts, clock)
+        val vm = history()
         main.keepCollecting(vm.state)
         waitFor("two items") { vm.state.value.items.size == 2 }
         val (newest, older) = vm.state.value.items
