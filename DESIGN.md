@@ -20,8 +20,8 @@ Single-activity, fully offline Android app (Kotlin, Jetpack Compose, Material 3)
 flowchart TD
     UI["Compose UI<br/>screens + components"]
     VM["ViewModels<br/>StateFlow of UiState"]
-    REPO["Repositories<br/>ExerciseRepository, WorkoutRepository"]
-    DOM["domain (pure Kotlin)<br/>WorkoutNamer, PrCalculator, PreviousValues, InputValidator"]
+    REPO["Repositories<br/>ExerciseRepository, WorkoutRepository, DemoDataRepository"]
+    DOM["domain (pure Kotlin)<br/>WorkoutNamer, PrCalculator, PreviousValues, InputValidator, HevyCsv"]
     DAO["Room DAOs + AppDatabase"]
     DB[("SQLite liftlog.db")]
 
@@ -42,15 +42,17 @@ One Gradle module `app`, namespace and applicationId `app.liftlog`.
 | `app.liftlog` | `LiftLogApplication` (`@HiltAndroidApp`), `MainActivity` (`@AndroidEntryPoint`, portrait) |
 | `app.liftlog.data.db` | `AppDatabase`, entities, DAOs, `Converters` (Instant ↔ Long), read models, seed callback |
 | `app.liftlog.data.repository` | `ExerciseRepository`, `WorkoutRepository` |
-| `app.liftlog.domain` | `WorkoutNamer`, `PrCalculator`, `PreviousValues`, `InputValidator`, `Formatters` (date, time, duration, weight, set) |
+| `app.liftlog.data.demo` | `DemoDataRepository`, `DemoCsvSource` (reads `assets/demo/hevy_workouts.csv`) |
+| `app.liftlog.domain` | `WorkoutNamer`, `PrCalculator`, `PreviousValues`, `InputValidator`, `HevyCsv`, `Formatters` (date, short date, relative day, time, duration, weight, set) |
 | `app.liftlog.ui` | `LiftLogApp` (scaffold, bottom bar, `NavHost`) |
 | `app.liftlog.ui.navigation` | `@Serializable` routes |
 | `app.liftlog.ui.theme` | `LiftLogTheme` (Material 3, follows system light/dark) |
 | `app.liftlog.ui.components` | `SetRow`, `ConfirmDialog`, `RenameDialog`, `PrBadge`, `EmptyState` |
 | `app.liftlog.ui.workout` | `WorkoutScreen`, `WorkoutViewModel`, `WorkoutUiState` |
+| `app.liftlog.ui.home` | `HomeContent`, `HomeViewModel` (summary shown on the Workout tab when no workout is active) |
 | `app.liftlog.ui.history` | `HistoryScreen`/`HistoryViewModel`, `WorkoutDetailScreen`/`WorkoutDetailViewModel` |
 | `app.liftlog.ui.exercises` | `ExerciseListScreen`/`ExerciseListViewModel` (library + picker mode), `ExerciseFormScreen`/`ExerciseFormViewModel` |
-| `app.liftlog.di` | `DatabaseModule`, `TimeModule` |
+| `app.liftlog.di` | `DatabaseModule`, `DemoModule` (binds `DemoCsvSource` to the asset), `TimeModule` |
 
 Rules: `domain` never imports Android, Room or Compose. ViewModels never touch DAOs. Repositories are `@Singleton` with `@Inject` constructors.
 
@@ -144,8 +146,17 @@ Input: done sets of finished workouts for the exercises in the active workout, n
 - Weight text: decimal (`.` or `,`), 0 ≤ value ≤ 999.99, ≤ 2 decimals, else error.
 - Reps text: integer 1–999, else error.
 
+### `HevyCsv` (SPEC 6.2)
+Parses text in Hevy's CSV export layout (columns found by header name: `title`, `start_time`, `end_time`, `exercise_title`, `set_index`, `set_type`, `weight_kg`, `reps`; dates `d MMM yyyy, HH:mm`, English, local time) into workouts oldest first. Rows sharing title and start time form one workout; consecutive rows of one exercise form one entry, sets ordered by `set_index`. Warm-up rows and rows without numeric reps are skipped, an empty weight is 0 kg, entries and workouts left empty are dropped. Handles quoting, `""` escapes, line breaks in quoted fields, a BOM and CRLF.
+
+### Home summary rules (SPEC 6.1)
+- *Last workout*: newest finished workout by `startTime` (then id); relative day from its start (`Formatters.relativeDay`: today / yesterday / N days ago by local date).
+- *Week count*: finished workouts whose local start date is ≥ today − 6 days.
+- *Recent PRs*: `PrCalculator` over all done sets with weight of all exercises; keep PR sets of finished workouts started on or after local midnight of today − 13 days; one per exercise and workout (the heaviest); newest workout first, then exercise position; at most 3.
+- *Recent workouts*: the 3 newest finished workouts with exercise names in position order.
+
 ### Constants
-`MAX_WEIGHT_KG = 999.99`, `WEIGHT_DECIMALS = 2`, `MAX_REPS = 999` (in `domain`); `SET_WRITE_DEBOUNCE_MS = 300` (in `ui.workout`).
+`MAX_WEIGHT_KG = 999.99`, `WEIGHT_DECIMALS = 2`, `MAX_REPS = 999` (in `domain`); `SET_WRITE_DEBOUNCE_MS = 300` (in `ui.workout`); `HOME_WEEK_DAYS = 7`, `HOME_PR_DAYS = 14`, `HOME_MAX_PRS = 3`, `HOME_MAX_RECENT_WORKOUTS = 3` (in `ui.home`).
 
 ## 5. Repository contract
 
@@ -180,6 +191,14 @@ Input: done sets of finished workouts for the exercises in the active workout, n
 | `updateSet` | setId, weightKg?, reps? (clearing either unticks the set) | suspend | 3.3 |
 | `setDone` | setId, done → `Ok` / `MissingValues` | suspend | 3.3 |
 | `finishWorkout` | id, now → `Finished` / `NoDoneSets`; deletes unticked sets and exercises left empty, sets `endTime` | suspend | 3.5 |
+| `observeRecentWorkouts` | limit → `List<RecentWorkout(id, customName, startTime, endTime, exerciseNames)>` newest first | Flow | 6.1 |
+| `observeRecentPrs` | since → `List<RecentPr(setId, workoutId, exerciseName, weightKg, reps, workoutStart)>` (rules in §4) | Flow | 6.1 |
+
+### `DemoDataRepository`
+
+| Operation | Inputs → Output | Kind | SPEC |
+|---|---|---|---|
+| `loadDemoData` | → `Loaded(workouts)` / `HistoryNotEmpty`. One transaction: refuses if any finished workout exists; parses `DemoCsvSource` with `HevyCsv`; shifts all times by the same whole number of days (in local time, so the time of day is kept) so the newest workout is dated yesterday; reuses exercises by name (NOCASE) or creates them; inserts workouts with the CSV title as custom name, positions from 0, all sets done | suspend | 6.2 |
 
 ## 6. Navigation
 
@@ -187,7 +206,7 @@ Navigation Compose with type-safe `@Serializable` routes, start destination `Wor
 
 | Route | Args | Screen | SPEC |
 |---|---|---|---|
-| `WorkoutTab` | – | Start button, or the active workout | 3.1–3.6, 5.1 |
+| `WorkoutTab` | – | Home summary with Start workout (and Load demo data when empty), or the active workout; recent workouts open `WorkoutDetail` | 3.1–3.6, 5.1, 6.1, 6.2 |
 | `HistoryTab` | – | Finished workouts list | 4.1 |
 | `ExercisesTab` | – | Exercise list with best weight | 2.1, 2.4, 5.2 |
 | `WorkoutDetail` | `workoutId` | Past workout, rename, delete | 4.2, 4.3 |
@@ -209,7 +228,8 @@ flowchart LR
 | Screen | ViewModel | Key UiState |
 |---|---|---|
 | Workout | `WorkoutViewModel` | `active: Boolean`, `displayName`, `elapsed` (ticks each second), `exercises: List<Block(workoutExerciseId, name, sets: List<SetRowState>)>`, `SetRowState(setId, number, weightText, repsText, weightError, repsError, isDone, canTick, previous: String?, isPr)`, `dialog` (Discard, Finish(unticked n), RemoveExercise, Rename, NoDoneSets) |
-| History | `HistoryViewModel` | `items: List<HistoryItem(id, displayName, date, duration, exerciseCount)>`, `isEmpty` |
+| Home (Workout tab, idle) | `HomeViewModel` | `hasHistory`, `heading` ("Welcome back" / "Welcome to LiftLog"), `subtitle`, `weekSummary`, `lastWorkout`, `recentPrs: List<HomePrItem>`, `recentWorkouts: List<HomeWorkoutItem>`, `loadingDemo`, `demoError` |
+| History | `HistoryViewModel` | `items: List<HistoryItem(id, displayName, date, duration, exerciseCount)>`, `loaded`, `loadingDemo` (Load demo data on the empty state) |
 | Workout detail | `WorkoutDetailViewModel` | `displayName`, `date`, `timeRange`, `duration`, `exercises` with sets and `isPr`, `dialog` (Delete, Rename) |
 | Exercise list / picker | `ExerciseListViewModel` | `items: List<(id, name, bestText?)>`, `pickerMode`, `dialog` (Delete, InUse(n)) |
 | Exercise form | `ExerciseFormViewModel` | `name`, `error: Required / Duplicate / null`, `isEdit` |
@@ -265,6 +285,7 @@ sequenceDiagram
 | Unit (JVM) | `WorkoutNamer` boundaries (04:59, 05:00, 11:59, 12:00, 16:59, 17:00, 21:59, 22:00, 00:00); `PrCalculator` (first set not a PR, tie not a PR, strict increase, order within a workout, active workout last, deleting an earlier set changes later results); `InputValidator` (weight/reps limits, decimals, comma, blank and duplicate names) | `./gradlew testDebugUnitTest`, CI |
 | ViewModel (JVM, Robolectric, real repositories on in-memory Room, fixed `Clock`) | Exercise form errors and delete dialogs, finish dialogs (no done sets, unticked sets), discard, set tick rules | `./gradlew testDebugUnitTest`, CI |
 | DAO / repository (in-memory Room on Robolectric, JVM) | Seed once, unique names, RESTRICT on used exercise, CASCADE on workout delete, one active workout, `finishWorkout` cleanup, previous-sets query | `./gradlew testDebugUnitTest`, CI (Robolectric pinned to SDK 35 in `app/src/test/resources/robolectric.properties`, because its SDK 36 sandbox needs Java 21) |
+| Demo data and home (JVM, Robolectric) | `HevyCsvTest` (parsing rules), `DemoDataRepositoryTest` (real asset, date shift to yesterday, exercise reuse, refuse when history exists), `HomeViewModelTest` (texts, 7/14-day boundaries, PRs against full history, live updates) | `./gradlew testDebugUnitTest`, CI |
 | Manual | Every SPEC acceptance criterion; process death (SPEC 3.4) | Per milestone and at the final check |
 
 ## 10. Traceability
@@ -286,3 +307,5 @@ sequenceDiagram
 | 4.3 | CASCADE | – | `deleteWorkout` | Workout detail |
 | 5.1 | none stored | `PrCalculator` | `observePrSetIds` | Workout, detail (`PrBadge`) |
 | 5.2 | `ExerciseWithBest` | – | `observeExercisesWithBest` | Exercise list |
+| 6.1 | `RecentWorkoutExerciseRow`, `PrSetDetailRow` | `PrCalculator`, `WorkoutNamer`, `Formatters` | `observeRecentWorkouts`, `observeRecentPrs`, `observeFinishedWorkouts` | Workout tab (`HomeContent`) |
+| 6.2 | asset `demo/hevy_workouts.csv` | `HevyCsv` | `DemoDataRepository.loadDemoData` | Workout tab, History |

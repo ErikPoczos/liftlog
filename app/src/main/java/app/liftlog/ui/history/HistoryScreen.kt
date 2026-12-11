@@ -48,7 +48,7 @@ data class HistoryUiState(
     val loadingDemo: Boolean = false,
 )
 
-/** Finished workouts, newest first (SPEC 4.1), and "Load demo data" on an empty history (SPEC 4.4). */
+/** Finished workouts, newest first (SPEC 4.1), and "Load demo data" on an empty history (SPEC 6.2). */
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
     workouts: WorkoutRepository,

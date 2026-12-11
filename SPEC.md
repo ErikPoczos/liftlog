@@ -153,6 +153,32 @@ Acceptance criteria
 - [ ] Given the Exercises tab, then each exercise with at least one done set in a finished workout shows "Best: X kg", the heaviest weight of those sets.
 - [ ] Given an exercise has no such set, then no best is shown.
 
+### Home and demo data (Epic 6)
+
+**6.1** As a lifter, I want a short summary of my recent training when I open the app, so that I know where I left off.
+
+Acceptance criteria
+- [ ] Given no active workout and at least one finished workout, when I open the Workout tab, then I see "Welcome back", the line "Your last workout was *name*, *relative day*." and a **Start workout** button. Relative days are "today", "yesterday" or "N days ago" (by local date).
+- [ ] Then a summary shows how many workouts I started in the last 7 days, today included ("3 workouts in the last 7 days"), and the last workout's name, relative day and duration.
+- [ ] Then **Recent PRs** lists up to 3 PR sets (rule from 5.1, compared against my whole history) from workouts of the last 14 days (one per exercise and workout, the heaviest), newest first, e.g. "🏆 Incline Bench Press (Dumbbell) · 35 kg × 9 · Thu 3 Dec". Without such PRs the section is hidden.
+- [ ] Then **Recent workouts** lists my last 3 finished workouts, newest first, with name, date, duration and the exercise names in order. Tapping one opens its detail (4.2).
+- [ ] Given no finished workouts, then I see "Welcome to LiftLog", "Log your first workout, or load demo data to look around.", **Start workout** and **Load demo data** (6.2).
+- [ ] Given an active workout, then the tab shows the active workout as in 3.1, without the summary.
+- [ ] The summary updates by itself after I finish, rename or delete a workout.
+
+**6.2** As a lifter, or a teacher trying the app, I want to load sample workouts, so that I can see history, Previous values and PRs without logging weeks of training first.
+
+Acceptance criteria
+- [ ] Given no finished workouts, then the Workout tab (6.1) and the History tab (next to "No workouts yet") show a **Load demo data** button.
+- [ ] When I tap it, then 23 finished workouts of an upper/lower split from about the last 6 weeks are added, all sets done. Dates are shifted so the newest demo workout is dated **yesterday**, at its original time of day.
+- [ ] Exercises that don't exist yet are created; an existing exercise with the same name (ignoring case) is reused.
+- [ ] Given finished workouts already exist, then the button isn't shown and nothing is loaded.
+- [ ] While loading, the button is disabled. If loading fails, the Workout tab shows "Couldn't load demo data".
+- [ ] Demo workouts behave like logged ones: they can be opened, renamed and deleted, and they count for Previous values (3.6), PRs (5.1) and best weights (5.2).
+- [ ] A fresh install still starts with only Bench Press (2.1); demo data is added only when I ask for it.
+
+The demo data is a bundled CSV in Hevy's export layout (`app/src/main/assets/demo/hevy_workouts.csv`). It is modelled on the author's real training (exercise names, set counts and typical weights taken from their Hevy export); the sessions themselves are invented, and the real export is not part of the repository.
+
 ---
 
 ## 4. Constraints
@@ -201,13 +227,14 @@ Each milestone is **one small step that one agent run (or one evening of work) c
 | M7 – History | 2026-12-14 | 4.1–4.3 | List, detail, delete past workouts |
 | M8 – Previous values | 2026-12-15 | 3.6 | Previous column filled from the last workout, tap to copy |
 | M9 – PRs | 2026-12-16 | 5.1, 5.2 | 🏆 badges in workout and history, best weight on exercise list |
+| M10 – Home and demo data | 2026-12-17 | 6.1, 6.2 | Fresh install → Load demo data → Workout tab shows Welcome back, recent PRs and recent workouts |
 | Final check | 2026-12-18 | all | Every criterion in §3 ticked on a real phone; 2 real workouts logged |
 
 ## 6. Out of scope
 
 | Not in the MVP | Reason |
 |---|---|
-| Statistics and charts | A large feature; the MVP is about logging. |
+| Statistics and charts (volume, graphs, streaks, per-muscle analysis) | A large feature; the MVP is about logging. The home summary (6.1) only shows a count and the most recent items. |
 | Gyms, GPS, per-gym records | Extra entity, location permission and matching logic for little value in v1. |
 | RPE, RIR, set types (warm-up/backoff/drop), unilateral sets | Weight × reps is enough. More fields complicate the UI and the PR rule. |
 | More PR types (estimated 1RM, rep records) | One clear rule (heaviest weight) is enough for v1. |
@@ -215,9 +242,9 @@ Each milestone is **one small step that one agent run (or one evening of work) c
 | Reordering exercises within a workout | Remove and add again is good enough. |
 | Editing finished workouts (other than renaming) | Delete and log again is good enough for v1. |
 | Rest timer | Needs a foreground service and notifications. |
-| Preinstalled exercise library, images, instructions | The user names their own exercises; only Bench Press ships as an example. |
+| Preinstalled exercise library, images, instructions | The user names their own exercises; only Bench Press ships as an example. Demo data (6.2) is optional and only added on request. |
 | Exercise categories (muscle group, equipment) | Not needed for logging; the name is enough. |
-| Accounts, backend, sync, export/backup | Offline keeps it simple and free. Data-loss risk accepted. |
+| Accounts, backend, sync, export/backup, importing your own Hevy file | Offline keeps it simple and free. Data-loss risk accepted. Only the bundled demo CSV is read (6.2). |
 | Theme switch, kg/lb switch | System theme and kg are enough. |
 | iOS, tablets, landscape | One platform, one layout. |
 

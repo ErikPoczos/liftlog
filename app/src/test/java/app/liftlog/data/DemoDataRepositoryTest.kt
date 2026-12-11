@@ -21,7 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Instant
 
-/** Demo data (SPEC 4.4) loaded from the real bundled CSV. The test clock runs in UTC on 2026-12-14. */
+/** Demo data (SPEC 6.2) loaded from the real bundled CSV. The test clock runs in UTC on 2026-12-14. */
 @RunWith(RobolectricTestRunner::class)
 class DemoDataRepositoryTest {
     private lateinit var db: AppDatabase

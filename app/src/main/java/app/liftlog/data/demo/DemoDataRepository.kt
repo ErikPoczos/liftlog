@@ -27,7 +27,7 @@ sealed interface DemoLoadResult {
     data object HistoryNotEmpty : DemoLoadResult
 }
 
-/** "Load demo data" (SPEC 4.4): fills an empty history with sample workouts. */
+/** "Load demo data" (SPEC 6.2): fills an empty history with sample workouts. */
 @Singleton
 class DemoDataRepository @Inject constructor(
     private val db: AppDatabase,

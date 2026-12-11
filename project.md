@@ -16,15 +16,17 @@ People who lift weights and want to write down what they did in the gym – firs
 
 A small Android app with three tabs:
 
-- **Workout** – start a workout, add exercises, log sets (weight in kg × reps, checkbox when done), finish or discard it. The workout is saved continuously and gets an automatic name from the time of day (Morning / Afternoon / Evening / Night workout), which can be renamed. Each set shows what I did **last time** on that exercise. A 🏆 badge appears when a set beats my **heaviest weight** on that exercise.
+- **Workout** – the home screen: "Welcome back", how many workouts I did in the last 7 days, my recent PRs and my last 3 workouts. From here I start a workout, add exercises, log sets (weight in kg × reps, checkbox when done), finish or discard it. The workout is saved continuously and gets an automatic name from the time of day (Morning / Afternoon / Evening / Night workout), which can be renamed. Each set shows what I did **last time** on that exercise. A 🏆 badge appears when a set beats my **heaviest weight** on that exercise.
 - **History** – list of finished workouts, detail of each one, delete a workout.
 - **Exercises** – my own exercise list: create, rename, delete. Only **Bench Press** comes preinstalled; I create everything else.
+
+To try the app without weeks of logging, an empty app offers **Load demo data**: 23 sample workouts modelled on my own upper/lower split from my Hevy export.
 
 ## What will NOT be in the MVP (non-goals) and why
 
 | Non-goal | Why |
 |---|---|
-| Statistics and charts | A big feature on its own; the MVP is about logging. |
+| Statistics and charts | A big feature on its own; the MVP is about logging. The home screen only shows a short summary. |
 | Gyms, GPS, per-gym PRs | Adds a whole entity, permissions and location logic for little value in a first version. |
 | RPE / RIR, set types (warm-up, backoff), unilateral sets | Weight × reps is enough to track training. Every extra field complicates the UI and the PR rule. |
 | Routines / templates / repeat workout | Not needed to log a workout; can come later. |
